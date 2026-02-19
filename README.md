@@ -16,7 +16,7 @@ Needs CMSSW_13 and over for python3 and easy parquet file handling
 cmsrel CMSSW_13_3_0
 cd CMSSW_13_3_0/src
 cmsenv
-git clone git@github.com:cms-egamma/egm_tnp_analysis.git
+git clone git@github.com:cms-egamma/egm_tnp_analysis.git -b py3_parquet_integration 
 cd egm_tnp_analysis
 make 
 ```
@@ -39,13 +39,13 @@ make
 - Help message:
 
    ```bash
-   python tnpEGM_fitter.py --help
+   python3 tnpEGM_fitter.py --help
    ```
 
 - The settings have always to be passed to the fitter
 
    ```bash
-   python tnpEGM_fitter.py etc/config/settings.py
+   python3 tnpEGM_fitter.py etc/config/settings.py
    ```
 
 - Several `settings*.py` files are setup for different eras and are located all in `etc/config/`
@@ -59,7 +59,7 @@ Everything will be done for a specific flag (so the settings can be the same for
 2. After setting up the `settings.py` check bins
 
    ```bash
-   python tnpEGM_fitter.py etc/config/settings.py  --flag myWP --checkBins
+   python3 tnpEGM_fitter.py etc/config/settings.py  --flag myWP --checkBins
    ```
 
    if  you need additinal cuts for some bins (cleaning cuts), tune cuts in the `settings.py`, then recheck.
@@ -67,7 +67,7 @@ Everything will be done for a specific flag (so the settings can be the same for
 3. Once satisfied with previous step, create the bining
 
    ```bash
-   python tnpEGM_fitter.py etc/config/settings.py  --flag myWP --createBins
+   python3 tnpEGM_fitter.py etc/config/settings.py  --flag myWP --createBins
    ```
 
    ***CAUTION:*** when recreacting bins, the output directory is overwritten! So be sure to not redo that once you are at step2
@@ -95,44 +95,44 @@ For Data
    1. nominal fit
 
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --parquet
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --parquet
       ```
 
    2. MC fit to constrain alternate signal parameters [note this is the only MC fit that makes sense]
 
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --mcSig --altSig --parquet 
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --mcSig --altSig --parquet 
       ```
       For some fits where we see one more peak tries to appear one can use `--addGaus` opton with altSig (not tested with parquet but should work!).
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --mcSig --addGaus --altSig
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --mcSig --addGaus --altSig
       ```
 
    3. Alternate signal fit (using constraints from previous fits)
 
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altSig --parquet 
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altSig --parquet 
       ```
       If one used `--addGaus` option in previous step then in this step you have to use the `--addGaus` option.
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altSig --addGaus --parquet 
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altSig --addGaus --parquet 
       ```
 
    4. Alternate background fit (using constraints from previous fits)
 
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altBkg --parquet
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altBkg --parquet
       ```
-   5. Alternate signal + background fit (using constraints from previous fits) NOT TESTED for parquet, not used in last iterations either
+   5. (STILL TO BE IMPLEMENTED) Alternate signal + background fit (using constraints from previous fits) NOT TESTED for parquet, not used in last iterations either
 
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altSigBkg
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit  --altSigBkg
       ```
    5. **Check fits and redo failed ones.** (there is a web `index.php` in the plot directory to vizualize from the web)
       - can redo a given bin using its bin number ib. The bin number can be found from `--checkBins`, directly in the ouput dir (or web interface)
 
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --iBin ib --parquet
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --iBin ib --parquet
       ```
 
       the initial parameters can be tuned for this particular bin in the settings.py file. 
@@ -142,13 +142,13 @@ For Data
    6. One can redo any kind of fit bin by bin. For instance the MC with altSig fit (if the constraint parameters were bad in the altSig for instance)
 
       ```bash
-      python tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --mcSig --altSig --iBin ib --parquet
+      python3 tnpEGM_fitter.py etc/config/settings.py --flag myWP --doFit --mcSig --altSig --iBin ib --parquet
       ```
 
 7. **egm txt ouput file.** Once all fits are fine, put everything in the egm format txt file (here this flag triggers a check on whether altSel and altMC are used and if not, does not use it in plotting)
 
    ```bash
-   python tnpEGM_fitter.py etc/config/setting.py  --flag myWP --sumUp --parquet 
+   python3 tnpEGM_fitter.py etc/config/setting.py  --flag myWP --sumUp --parquet 
    ```
    
 

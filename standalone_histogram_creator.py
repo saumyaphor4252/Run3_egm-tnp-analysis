@@ -46,7 +46,7 @@ def apply_base_selection(df, cut_expression):
     initial_events = len(df)
     
     # Convert C++ style operators to pandas equivalents
-    pandas_expr = cut_expression.replace('&&', '&').replace('||', '|').replace('abs(', 'np.abs(')
+    pandas_expr = cut_expression.replace('&&', '&').replace('||', '|')
     
     # Common variable name mapping for TnP
     var_mapping = {
