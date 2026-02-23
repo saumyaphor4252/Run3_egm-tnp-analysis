@@ -26,6 +26,60 @@ except ImportError as e:
     print("This script requires pandas and uproot. Try running outside CMSSW environment.")
     sys.exit(1)
 
+# Optional correctionlib for PU reweighting
+try:
+    import correctionlib
+    CORRECTIONLIB_AVAILABLE = True
+except ImportError:
+    CORRECTIONLIB_AVAILABLE = False
+
+
+def load_pu_corrector(pu_json_path):
+    """
+    Load a correctionlib PU weights JSON file.
+
+    Args:
+        pu_json_path: path to the (optionally gzipped) correctionlib JSON file
+
+    Returns:
+        correctionlib correction object, or None on failure
+    """
+    if not CORRECTIONLIB_AVAILABLE:
+        print("WARNING: correctionlib not available - PU reweighting will be skipped")
+        return None
+    try:
+        cset = correctionlib.CorrectionSet.from_file(pu_json_path)
+        # Pick the first (and typically only) correction
+        corr_name = list(cset.keys())[0]
+        print(f"✓ Loaded PU corrector '{corr_name}' from {pu_json_path}")
+        return cset[corr_name]
+    except Exception as e:
+        print(f"WARNING: Could not load PU JSON '{pu_json_path}': {e}")
+        return None
+
+
+def get_pu_weights(df, pu_corrector, variation="nominal"):
+    """
+    Compute per-event PU weights using the correctionlib corrector.
+
+    Args:
+        df: pandas DataFrame (must contain 'Pileup_nTrueInt' column)
+        pu_corrector: correctionlib correction object (from load_pu_corrector)
+        variation: one of 'nominal', 'up', 'down'
+
+    Returns:
+        numpy array of per-event PU weights (ones if corrector is None or column missing)
+    """
+    if pu_corrector is None:
+        return np.ones(len(df))
+    if 'Pileup_nTrueInt' not in df.columns:
+        print("WARNING: 'Pileup_nTrueInt' column not found - PU weights set to 1")
+        return np.ones(len(df))
+    nTrueInt = df['Pileup_nTrueInt'].values.astype(float)
+    weights = np.array([pu_corrector.evaluate(n, variation) for n in nTrueInt])
+    print(f"  PU weights ({variation}): mean={weights.mean():.4f}, min={weights.min():.4f}, max={weights.max():.4f}")
+    return weights
+
 def apply_base_selection(df, cut_expression):
     """
     Apply base selection cuts to the DataFrame
@@ -182,21 +236,26 @@ def evaluate_flag_condition(df, flag_expression, flag_name):
         print("  Suggestion: Use column names like 'medium', 'tight', 'loose', 'veto'")
         return np.zeros(len(df), dtype=bool)
 
-def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, output_dir, output_file_path=None):
+def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, output_dir, output_file_path=None, pu_corrector=None):
     """
     Create pass/fail histograms for each kinematic bin
-    
+
     Args:
         df: pandas DataFrame with parquet data
         kinematic_bins: dictionary of kinematic binning
         flag_expression: string expression for pass/fail evaluation
         flag_name: name of the flag
         output_dir: directory to save ROOT histograms
+        output_file_path: optional explicit output ROOT file path
+        pu_corrector: optional correctionlib PU corrector (applied only for MC)
     """
     import ROOT
-    
+
     # Evaluate pass/fail condition
     pass_mask = evaluate_flag_condition(df, flag_expression, flag_name)
+
+    # Compute PU weights (returns ones when pu_corrector is None)
+    pu_weights = get_pu_weights(df, pu_corrector)
     
     # Define invariant mass range and bins for fitting
     mass_min, mass_max = 60, 120  # GeV for Z → ee
@@ -284,10 +343,9 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
             # Fill pass histogram
             if n_pass > 0:
                 mass_pass = df[pass_events_bin]['pair_mass'].values
-                # For TnP fitting, avoid using weights to prevent sum-of-weights issues
-                # Fill histogram with unit weights only
-                for mass in mass_pass:
-                    hist_pass.Fill(mass)
+                pu_w_pass = pu_weights[pass_events_bin.values]
+                for mass, w in zip(mass_pass, pu_w_pass):
+                    hist_pass.Fill(mass, w)
             
             # Fail histogram - following exact TnP format: bin{XX}_{descriptive}_Fail 
             hist_fail_name = f"{bin_name}_Fail"
@@ -297,10 +355,9 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
             # Fill fail histogram
             if n_fail > 0:
                 mass_fail = df[fail_events_bin]['pair_mass'].values
-                # For TnP fitting, avoid using weights to prevent sum-of-weights issues
-                # Fill histogram with unit weights only
-                for mass in mass_fail:
-                    hist_fail.Fill(mass)
+                pu_w_fail = pu_weights[fail_events_bin.values]
+                for mass, w in zip(mass_fail, pu_w_fail):
+                    hist_fail.Fill(mass, w)
             
             # Write histograms to file
             hist_pass.Write()
@@ -368,6 +425,7 @@ def main():
     parser.add_argument('--campaign', default='Run3_2025_C', help='Campaign name for directory structure')
     parser.add_argument('--analysis', default='tnpEleID', help='Analysis type (tnpEleID, tnpPhoID, etc.)')
     parser.add_argument('--sample-type', default='data', choices=['data', 'mc'], help='Sample type: data or mc')
+    parser.add_argument('--pu-json', default=None, help='Path to correctionlib PU weights JSON (gz allowed); applied only for MC')
     
     args = parser.parse_args()
     
@@ -450,7 +508,14 @@ def main():
     
     output_file_path = f"{output_dir}/{output_filename}"
     
-    create_histograms_for_bins(df_combined, kinematic_bins, flag_expression, args.flag, output_dir, output_file_path)
+    # Load PU corrector for MC (ignored for data)
+    pu_corrector = None
+    if args.sample_type == 'mc' and args.pu_json:
+        pu_corrector = load_pu_corrector(args.pu_json)
+    elif args.sample_type == 'mc':
+        print("INFO: No --pu-json provided, MC histograms will be filled without PU reweighting")
+
+    create_histograms_for_bins(df_combined, kinematic_bins, flag_expression, args.flag, output_dir, output_file_path, pu_corrector=pu_corrector)
     
     return 0
     
