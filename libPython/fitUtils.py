@@ -10,7 +10,7 @@ import re
 import math
 
 
-#minPtForSwitch = 70
+minPtForSwitch = 999999
 
 def ptMin( tnpBin ):
     ptmin = 1
@@ -162,8 +162,8 @@ def histFitterAltSig( sample, tnpBin, tnpWorkspaceParam, isaddGaus=0 ):
     hF = infile.Get('%s_Fail' % tnpBin['name'] )
     ## for high pT change the failing spectra to passing probe to get statistics 
     ## MC only: this is to get MC parameters in data fit!
- #   if sample.isMC and ptMin( tnpBin ) > minPtForSwitch:     
- #       hF = infile.Get('%s_Pass' % tnpBin['name'] )
+    if sample.isMC and ptMin( tnpBin ) > minPtForSwitch:     
+        hF = infile.Get('%s_Pass' % tnpBin['name'] )
     fitter = tnpFitter( hP, hF, tnpBin['name'] )
 #    fitter.fixSigmaFtoSigmaP()
     infile.Close()
@@ -228,8 +228,8 @@ def histFitterAltBkg( sample, tnpBin, tnpWorkspaceParam ):
     fileTruth = rt.TFile(sample.mcRef.histFile,'read')
     histZLineShapeP = fileTruth.Get('%s_Pass'%tnpBin['name'])
     histZLineShapeF = fileTruth.Get('%s_Fail'%tnpBin['name'])
- #   if ptMin( tnpBin ) > minPtForSwitch: 
-#        histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
+    if ptMin( tnpBin ) > minPtForSwitch: 
+       histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
 #        fitter.fixSigmaFtoSigmaP()
     fitter.setZLineShapes(histZLineShapeP,histZLineShapeF)
     fileTruth.Close()
@@ -283,8 +283,8 @@ def histFitterAltSigBkg( sample, tnpBin, tnpWorkspaceParam):
     fileTruth = rt.TFile(sample.mcRef.histFile,'read')
     histZLineShapeP = fileTruth.Get('%s_Pass'%tnpBin['name'])
     histZLineShapeF = fileTruth.Get('%s_Fail'%tnpBin['name'])
-#    if ptMin( tnpBin ) > minPtForSwitch: 
-#        histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
+    if ptMin( tnpBin ) > minPtForSwitch: 
+        histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
 #        fitter.fixSigmaFtoSigmaP()
     fitter.setZLineShapes(histZLineShapeP,histZLineShapeF)
     fileTruth.Close()
