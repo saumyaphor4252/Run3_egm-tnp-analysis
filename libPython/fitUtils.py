@@ -166,7 +166,7 @@ def histFitterAltSig( sample, tnpBin, tnpWorkspaceParam, isaddGaus=0 ):
  #       hF = infile.Get('%s_Pass' % tnpBin['name'] )
     fitter = tnpFitter( hP, hF, tnpBin['name'] )
 #    fitter.fixSigmaFtoSigmaP()
-    #infile.Close()
+    infile.Close()
 
     ## setup
     rootpath = sample.altSigFit.replace('.root', '-%s.root' % tnpBin['name'])
@@ -229,7 +229,7 @@ def histFitterAltBkg( sample, tnpBin, tnpWorkspaceParam ):
     histZLineShapeP = fileTruth.Get('%s_Pass'%tnpBin['name'])
     histZLineShapeF = fileTruth.Get('%s_Fail'%tnpBin['name'])
  #   if ptMin( tnpBin ) > minPtForSwitch: 
-        histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
+#        histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
 #        fitter.fixSigmaFtoSigmaP()
     fitter.setZLineShapes(histZLineShapeP,histZLineShapeF)
     fileTruth.Close()
