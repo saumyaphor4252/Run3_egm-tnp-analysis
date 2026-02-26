@@ -10,7 +10,7 @@ import re
 import math
 
 
-minPtForSwitch = 70
+minPtForSwitch = 999999
 
 def ptMin( tnpBin ):
     ptmin = 1
@@ -229,7 +229,7 @@ def histFitterAltBkg( sample, tnpBin, tnpWorkspaceParam ):
     histZLineShapeP = fileTruth.Get('%s_Pass'%tnpBin['name'])
     histZLineShapeF = fileTruth.Get('%s_Fail'%tnpBin['name'])
     if ptMin( tnpBin ) > minPtForSwitch: 
-        histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
+       histZLineShapeF = fileTruth.Get('%s_Pass'%tnpBin['name'])
 #        fitter.fixSigmaFtoSigmaP()
     fitter.setZLineShapes(histZLineShapeP,histZLineShapeF)
     fileTruth.Close()
