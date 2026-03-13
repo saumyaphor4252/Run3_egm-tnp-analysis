@@ -11,6 +11,8 @@ import os
 import sys
 import glob
 import argparse
+import gc
+import subprocess
 
 # Check if we can import pandas outside of CMSSW environment
 try:
@@ -108,8 +110,8 @@ def apply_base_selection(df, cut_expression):
         'tag_Ele_eta': 'tag_Ele_eta', 
         'el_q': 'el_q',
         'tag_Ele_q': 'tag_Ele_q',
-        'el_pt': 'el_pt',
-        'el_eta': 'el_eta',
+        'ph_pt': 'ph_pt',
+        'ph_eta': 'ph_eta',
         'pair_mass': 'pair_mass'
     }
     
@@ -289,15 +291,15 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
             
             # Define bin selection
             bin_mask = (
-                (df['el_pt'] >= pt_min) & 
-                (df['el_pt'] < pt_max) & 
-                (df['el_eta'] >= eta_min) & 
-                (df['el_eta'] < eta_max)
+                (df['ph_pt'] >= pt_min) & 
+                (df['ph_pt'] < pt_max) & 
+                (df['ph_eta'] >= eta_min) & 
+                (df['ph_eta'] < eta_max)
             )
             
             n_events_bin = np.sum(bin_mask)
-            if n_events_bin < 10:  # Skip bins with too few events
-                continue
+            #if n_events_bin < 10:  # Skip bins with too few events
+            #    continue
                 
             # Get invariant mass for this bin
             mass_values = df[bin_mask]['pair_mass'].values
@@ -316,12 +318,12 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
             
             print(f"  Bin pT=[{pt_min:.1f},{pt_max:.1f}], eta=[{eta_min:.2f},{eta_max:.2f}]: {n_pass} pass, {n_fail} fail")
             
-            if n_pass < 5 and n_fail < 5:  # Skip bins with very few events
-                continue
+            #if n_pass < 5 and n_fail < 5:  # Skip bins with very few events
+            #    continue
             
             # Create bin names following exact TnP convention: bin{XX}_{descriptive_name}
             # Format: bin{zero-padded}_el_eta_{eta_range}_el_pt_{pt_range} (eta before pt!)
-            descriptive_name = f"el_eta"
+            descriptive_name = f"ph_eta"
             if eta_min < 0:
                 descriptive_name += f"_m{abs(eta_min):.2f}To".replace('.', 'p')
             else:
@@ -330,7 +332,7 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
                 descriptive_name += f"m{abs(eta_max):.2f}".replace('.', 'p')
             else:
                 descriptive_name += f"{eta_max:.2f}".replace('.', 'p')
-            descriptive_name += f"_el_pt_{pt_min:.0f}p00To{pt_max:.0f}p00"
+            descriptive_name += f"_ph_pt_{pt_min:.0f}p00To{pt_max:.0f}p00"
             
             # Standard TnP format: bin{XX}_{descriptive}_Pass/Fail
             bin_name = f"bin{bin_counter:02d}_{descriptive_name}"
@@ -393,9 +395,9 @@ def load_config_file(config_path):
         kinematic_bins = {}
         for bin_def in bining_def:
             var_name = bin_def['var']
-            if var_name in ['el_pt', 'pt']:
+            if var_name in ['ph_pt', 'pt']:
                 kinematic_bins['pt'] = bin_def['bins']
-            elif var_name in ['el_eta', 'el_sc_eta', 'eta']:
+            elif var_name in ['ph_eta', 'el_sc_eta', 'eta']:
                 kinematic_bins['eta'] = bin_def['bins']
         
         print(f"Using binning from config: pt={len(kinematic_bins.get('pt', []))-1} bins, eta={len(kinematic_bins.get('eta', []))-1} bins")
@@ -474,36 +476,21 @@ def main():
     print(f"Found {len(parquet_files)} Parquet files")
     
     # Create output directory following TnP structure: results/{campaign}/{analysis}/{flag}/
-    output_dir = f"{args.output}/{args.campaign}/{args.analysis}/{args.flag}"
+    #output_dir = f"{args.output}/{args.campaign}/{args.analysis}/{args.flag}"
+    output_dir = f"{parquet_config['output_dir']}/{args.flag}"
     os.makedirs(output_dir, exist_ok=True)
     print(f"Output directory: {output_dir}")
     
     # Load and combine all Parquet files
     print("Loading Parquet files...")
     dfs = []
-    for pf in parquet_files[:5]:  # Limit to first 5 files for testing
-        print(f"  Reading {pf}")
-        df = pd.read_parquet(pf)
-        dfs.append(df)
+    chunk_size = 250
+    chunk_root_files = []
     
-    # Combine all data
-    df_combined = pd.concat(dfs, ignore_index=True)
-    print(f"Loaded {len(df_combined)} total events")
-    print(f"Columns available: {list(df_combined.columns)}")
-    
-    # Apply base selection cuts if specified
-    if cut_base:
-        print(f"\nApplying base selection from config: {cut_base}")
-        df_combined = apply_base_selection(df_combined, cut_base)
-        print(f"After base selection: {len(df_combined)} events")
-    else:
-        print("\nNo base selection specified in config - using all events")
-    
-    # Create histograms
     # Determine the correct output filename based on sample type
     if args.sample_type == 'data':
         output_filename = f"data_{args.campaign}_{args.flag}.root"
-    else:  # mc
+    else:
         output_filename = f"mc_{args.campaign}_{args.flag}.root"
     
     output_file_path = f"{output_dir}/{output_filename}"
@@ -514,12 +501,62 @@ def main():
         pu_corrector = load_pu_corrector(args.pu_json)
     elif args.sample_type == 'mc':
         print("INFO: No --pu-json provided, MC histograms will be filled without PU reweighting")
+    
+    for chunk_idx in range(0, len(parquet_files), chunk_size):
+        chunk_files = parquet_files[chunk_idx:chunk_idx + chunk_size]
+        dfs = []
+    
+        print(f"\nProcessing chunk {chunk_idx // chunk_size + 1} / {(len(parquet_files) + chunk_size - 1) // chunk_size}")
+        print(f"Files in chunk: {len(chunk_files)}")
+    
+        for pf in chunk_files:
+            try:
+                print(f"Reading parquet: {pf}", flush=True)
+                df = pd.read_parquet(pf)
+                dfs.append(df)
+            except Exception as e:
+                print(f"Failed parquet: {pf}", flush=True)
+                print(f"Type: {type(e).__name__}", flush=True)
+                print(f"Error: {e}", flush=True)
+                raise
+    
+        df_combined = pd.concat(dfs, ignore_index=True)
+        print(f"Loaded {len(df_combined)} total events in this chunk")
+        print(f"Columns available: {list(df_combined.columns)}")
+    
+        if cut_base:
+            print(f"\nApplying base selection from config: {cut_base}")
+            df_combined = apply_base_selection(df_combined, cut_base)
+            print(f"After base selection: {len(df_combined)} events")
+        else:
+            print("\nNo base selection specified in config - using all events")
+    
+        chunk_output_file = output_file_path.replace(".root", f"_chunk{chunk_idx // chunk_size}.root")
+        chunk_root_files.append(chunk_output_file)
+    
+        create_histograms_for_bins(
+            df_combined,
+            kinematic_bins,
+            flag_expression,
+            args.flag,
+            output_dir,
+            chunk_output_file,
+            pu_corrector=pu_corrector
+        )
+    
+        # Free memory explicitly
+        del dfs
+        del df_combined
+        gc.collect()
+    
+    # Final hadd
+    final_output_file = output_file_path.replace(".root", "_hadd.root")
+    subprocess.run(["hadd", "-f", final_output_file] + chunk_root_files, check=True)
+    print(f"\nFinal merged ROOT file written to: {final_output_file}")
 
-    create_histograms_for_bins(df_combined, kinematic_bins, flag_expression, args.flag, output_dir, output_file_path, pu_corrector=pu_corrector)
-    
+        
     return 0
     
-    return 0
 
 if __name__ == "__main__":
     sys.exit(main())

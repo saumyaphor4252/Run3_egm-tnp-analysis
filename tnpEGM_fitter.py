@@ -15,6 +15,51 @@ with warnings.catch_warnings():
     if not hasattr(np, "bool"):
         np.bool = bool
 
+def load_config_file(config_path):
+    """Load configuration file and extract flags and binning"""
+    
+    # Add the config directory to Python path
+    config_dir = os.path.dirname(config_path)
+    if config_dir not in sys.path:
+        sys.path.insert(0, config_dir)
+    
+    # Import the config module
+    config_name = os.path.basename(config_path).replace('.py', '')
+    config_module = __import__(config_name)
+    
+    # Extract flags
+    flags = getattr(config_module, 'flags', {})
+    
+    # Extract kinematic binning from biningDef (TnP framework standard)
+    bining_def = getattr(config_module, 'biningDef', None)
+    
+    if bining_def:
+        # Convert biningDef format to our format
+        kinematic_bins = {}
+        for bin_def in bining_def:
+            var_name = bin_def['var']
+            if var_name in ['ph_pt', 'pt']:
+                kinematic_bins['pt'] = bin_def['bins']
+            elif var_name in ['ph_eta', 'el_sc_eta', 'eta']:
+                kinematic_bins['eta'] = bin_def['bins']
+        
+        print(f"Using binning from config: pt={len(kinematic_bins.get('pt', []))-1} bins, eta={len(kinematic_bins.get('eta', []))-1} bins")
+    else:
+        # Fallback to standard electron binning if no biningDef found
+        kinematic_bins = getattr(config_module, 'binning', {
+            'pt': [10, 15, 20, 25, 30, 35, 40, 50, 60, 80, 100, 200],
+            'eta': [-2.5, -2.0, -1.566, -1.444, -0.8, 0.0, 0.8, 1.444, 1.566, 2.0, 2.5]
+        })
+        print("Warning: No biningDef found in config, using fallback binning")
+    
+    # Extract parquet file patterns and config
+    parquet_pattern = getattr(config_module, 'parquet_pattern', None)
+    parquet_config = getattr(config_module, 'parquet_config', {})
+    
+    # Extract base selection cuts
+    cut_base = getattr(config_module, 'cutBase', None)
+    
+    return flags, kinematic_bins, parquet_pattern, parquet_config, cut_base
 
 parser = argparse.ArgumentParser(description='tnp EGM fitter')
 parser.add_argument('--checkBins'  , action='store_true'  , help = 'check  bining definition')
@@ -84,7 +129,9 @@ if not args.flag in list(tnpConf.flags.keys()) and not args.flag2 in list(tnpCon
     print((list(tnpConf.flags.keys())))
     sys.exit(1)
 
-outputDirectory = '%s/%s/' % (tnpConf.baseOutDir,args.flag)
+flags, kinematic_bins, parquet_pattern, parquet_config, cut_base = load_config_file(args.settings)
+
+outputDirectory = '%s/%s/' % (parquet_config['output_dir'],args.flag)
 
 print('===>  Output directory: ')
 print(outputDirectory)
@@ -247,7 +294,11 @@ if args.mcSig :
 
 if  args.doFit:
 #    sampleToFit.dump()
+    print(sampleToFit)
+    print(tnpConf.tnpParNomFit)
     def parallel_fit(ib):
+        print(ib)
+        print(tnpBins['bins'][ib])
         if (args.binNumber >= 0 and ib == args.binNumber) or args.binNumber < 0:
             if args.altSig and not args.addGaus:
                 tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltSigFit )
@@ -258,6 +309,10 @@ if  args.doFit:
                 tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltBkgFit )
             else:
                 tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
+                #tnpRoparallel_fitot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
+    print(sampleToFit)
+    print(tnpConf.tnpParNomFit)
+    print(parallel_fit)
     pool = Pool()
     pool.map(parallel_fit, list(range(len(tnpBins['bins']))))
     #parallel_fit(range(len(tnpBins['bins']))[0])
@@ -383,3 +438,5 @@ else:
     print("Used standard ROOT mode: traditional workflow")
     print("All operations used ROOT files")
 print(" Results ready for downstream analysis")
+
+

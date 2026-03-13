@@ -10,7 +10,8 @@ import re
 import math
 
 
-minPtForSwitch = 999999
+#minPtForSwitch = 999999
+minPtForSwitch = 70
 
 def ptMin( tnpBin ):
     ptmin = 1
