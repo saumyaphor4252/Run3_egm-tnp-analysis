@@ -25,10 +25,11 @@ if __name__ == "__main__":
 # Our Parquet files have columns: medium, tight, loose, etc.
 flags = {
     # Actual working points available in Parquet data
-    'passingCutBasedLoose'   : '(ph_cutBased >=2)',
-    'passingCutBasedMedium'    : '(ph_cutBased >=3)',
-    'passingCutBasedTight'    : '(ph_cutBased >=4)',  # if available
-    'passingCutBasedVeto'     : '(h_cutBased >=1)',   # if available
+    'passingCutBasedLoose'   : '(ph_cutBased >=1)',
+    'passingCutBasedMedium'    : '(ph_cutBased >=2)',
+    'passingCutBasedTight'    : '(ph_cutBased >=3',  # if available
+    'passingMVAID_80' : '(ph_mvaID_WP80=1)',
+    'passingMVAID_90' : '(ph_mvaID_WP90=1)',
 }
 
 #############################################################
@@ -66,7 +67,7 @@ tnpTreeDir = 'tnpEleIDs'
 # Use binning compatible with created histograms
 biningDef = [
    { 'var' : 'ph_eta' , 'type': 'float', 'bins': [-2.5, -2.0, -1.566, -1.4442, -0.8, 0.0, 0.8, 1.4442, 1.566, 2.0, 2.5] },
-   { 'var' : 'ph_pt' , 'type': 'float', 'bins': [10, 20, 35, 50, 100, 500] },
+   { 'var' : 'ph_pt' , 'type': 'float', 'bins': [10, 20, 35, 50, 100, 200, 500] },
 ]
 
 # Alternative: explicit bin ranges that match histogram creation
@@ -76,20 +77,21 @@ biningDef = [
 ########## Cuts definition for all samples
 #############################################################
 ### base cut - adapted for Parquet column names
-cutBase = 'tag_Ele_pt > 35 && abs(tag_Ele_eta) < 2.17'
+cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17'
+#cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17 && tag_Ele_cutBased>=4'
 
 # Additional cuts per bin (can be used for systematic studies)
 additionalCuts = { 
-    0 : 'tag_Ele_pt > 35',  # Can add more specific cuts if needed
-    1 : 'tag_Ele_pt > 35',
-    2 : 'tag_Ele_pt > 35',
-    3 : 'tag_Ele_pt > 35',
-    4 : 'tag_Ele_pt > 35',
-    5 : 'tag_Ele_pt > 35',
-    6 : 'tag_Ele_pt > 35',
-    7 : 'tag_Ele_pt > 35',
-    8 : 'tag_Ele_pt > 35',
-    9 : 'tag_Ele_pt > 35'
+    0 : 'tag_Ele_pt > 33',  # Can add more specific cuts if needed
+    1 : 'tag_Ele_pt > 33',
+    2 : 'tag_Ele_pt > 33',
+    3 : 'tag_Ele_pt > 33',
+    4 : 'tag_Ele_pt > 33',
+    5 : 'tag_Ele_pt > 33',
+    6 : 'tag_Ele_pt > 33',
+    7 : 'tag_Ele_pt > 33',
+    8 : 'tag_Ele_pt > 33',
+    9 : 'tag_Ele_pt > 33'
 }
 
 #### For now, no additional cuts 
@@ -138,10 +140,10 @@ systematicsDef = None
 #############################################################
 # Configuration for the histogram creation phase from Parquet files
 # Parquet file pattern for standalone histogram creator
-parquet_pattern = '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_EGamma_Run3_2025_*_EGamma0_synchronous/*.parquet'
+parquet_pattern = '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_EGamma_Run3_2025_*_EGamma*_synchronous/*.parquet'
 
 parquet_config = {
-    'data_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2025_*_EGamma0_synchronous/',
+    'data_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2025_*_EGamma*_synchronous/',
     'mc_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2024_simulation_DY_NLO_synchronous',
     'output_dir': 'results/Run3_2025_D/tnpPhoID/',
     'mass_range': [60, 120],       # Invariant mass range for TnP fits

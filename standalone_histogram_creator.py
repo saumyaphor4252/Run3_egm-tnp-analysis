@@ -395,9 +395,9 @@ def load_config_file(config_path):
         kinematic_bins = {}
         for bin_def in bining_def:
             var_name = bin_def['var']
-            if var_name in ['ph_pt', 'pt']:
+            if var_name in ['el_pt','ph_pt', 'pt']:
                 kinematic_bins['pt'] = bin_def['bins']
-            elif var_name in ['ph_eta', 'el_sc_eta', 'eta']:
+            elif var_name in ['el_eta','ph_eta', 'el_sc_eta', 'eta']:
                 kinematic_bins['eta'] = bin_def['bins']
         
         print(f"Using binning from config: pt={len(kinematic_bins.get('pt', []))-1} bins, eta={len(kinematic_bins.get('eta', []))-1} bins")
