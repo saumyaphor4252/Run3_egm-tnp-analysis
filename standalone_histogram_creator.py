@@ -484,7 +484,7 @@ def main():
     # Load and combine all Parquet files
     print("Loading Parquet files...")
     dfs = []
-    chunk_size = 250
+    chunk_size = 50
     chunk_root_files = []
     
     # Determine the correct output filename based on sample type
@@ -550,7 +550,7 @@ def main():
         gc.collect()
     
     # Final hadd
-    final_output_file = output_file_path.replace(".root", "_hadd.root")
+    final_output_file = output_file_path
     subprocess.run(["hadd", "-f", final_output_file] + chunk_root_files, check=True)
     print(f"\nFinal merged ROOT file written to: {final_output_file}")
 

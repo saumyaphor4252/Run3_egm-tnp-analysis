@@ -28,8 +28,8 @@ flags = {
     'passingCutBasedLoose'   : '(ph_cutBased >=1)',
     'passingCutBasedMedium'    : '(ph_cutBased >=2)',
     'passingCutBasedTight'    : '(ph_cutBased >=3',  # if available
-    'passingMVAID_80' : '(ph_mvaID_WP80=1)',
-    'passingMVAID_90' : '(ph_mvaID_WP90=1)',
+    'passingMVAID_80' : '(ph_mvaID_WP80 == 1)',
+    'passingMVAID_90' : '(ph_mvaID_WP90 == 1)',
 }
 
 #############################################################
@@ -77,8 +77,8 @@ biningDef = [
 ########## Cuts definition for all samples
 #############################################################
 ### base cut - adapted for Parquet column names
-cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17'
-#cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17 && tag_Ele_cutBased>=4'
+#cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17'
+cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17 && tag_Ele_cutBased == 3'
 
 # Additional cuts per bin (can be used for systematic studies)
 additionalCuts = { 
@@ -145,7 +145,7 @@ parquet_pattern = '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_E
 parquet_config = {
     'data_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2025_*_EGamma*_synchronous/',
     'mc_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2024_simulation_DY_NLO_synchronous',
-    'output_dir': 'results/Run3_2025_D/tnpPhoID/',
+    'output_dir': '/eos/user/m/mcampana/www/EGamma/Run3_SF/',
     'mass_range': [60, 120],       # Invariant mass range for TnP fits
     'n_mass_bins': 60,             # Number of mass bins in histograms
     # Note: flag_column will be determined dynamically based on working point

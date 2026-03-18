@@ -7,6 +7,7 @@ import pickle
 import shutil
 from multiprocessing import Pool
 import numpy as np
+import re
 
 # Handle numpy compatibility for older versions
 import warnings
@@ -78,6 +79,18 @@ parser.add_argument('--iBin'       , dest = 'binNumber'   , type = int,  default
 parser.add_argument('--flag'       , default = None       , help ='WP to test')
 parser.add_argument('--flag2'       , default = None       , help ='WP2 to test')
 parser.add_argument('--parquet'    , action='store_true'  , help = 'use Parquet input files (faster I/O, outputs ROOT histograms for compatibility)')
+parser.add_argument(
+    '--fitParam',
+    action='append',
+    default=[],
+    help=(
+        "Override fit parameter(s) from settings file. Can be repeated. "
+        "Accepted formats: "
+        "1) RooFit workspace: 'name[val]' or 'name[val,min,max]' "
+        "2) CSV: 'name=val' or 'name=val,min,max' "
+        "Example: --fitParam 'sigmaP=1.2,0.5,6.0' --fitParam 'betaF[0.03,0.0001,0.2]'"
+    ),
+)
 parser.add_argument('settings'     , default = None       , help = 'setting file [mandatory]')
 
 
@@ -91,6 +104,89 @@ print(('===> settings %s <===' % args.settings))
 import importlib
 import importlib.util
 import os
+
+
+def _param_name_from_workspace_def(param_def):
+    """
+    Extract parameter name from a RooFit workspace string like 'sigmaP[1,0.5,6]'.
+    Returns None if not parseable.
+    """
+    if not isinstance(param_def, str):
+        return None
+    m = re.match(r'^\s*([A-Za-z_]\w*)\s*\[', param_def)
+    return m.group(1) if m else None
+
+
+def _normalize_param_override(override_str):
+    """
+    Normalize override into RooFit workspace syntax 'name[... ]'.
+    Supports either workspace syntax already, or 'name=val[,min,max]'.
+    """
+    if override_str is None:
+        return None
+    s = str(override_str).strip()
+    if s == "":
+        return None
+
+    # Already in workspace syntax
+    if "[" in s and s.endswith("]"):
+        return s
+
+    # CSV syntax: name=val or name=val,min,max
+    if "=" in s:
+        name, rest = s.split("=", 1)
+        name = name.strip()
+        rest = rest.strip()
+        if name == "" or rest == "":
+            raise ValueError("Malformed --fitParam override: '%s'" % s)
+        # Keep rest as-is (commas preserved) so RooFit can parse floats/ints
+        return "%s[%s]" % (name, rest)
+
+    # As a last resort, treat as just a name (not useful)
+    raise ValueError(
+        "Malformed --fitParam override '%s'. Expected 'name[val,...]' or 'name=val,...'" % s
+    )
+
+
+def apply_fit_param_overrides(base_params, override_strs):
+    """
+    Return a new list where parameters in override_strs replace same-name entries in base_params.
+    Unknown (new) parameters are appended.
+    """
+    if not override_strs:
+        return list(base_params)
+
+    out = list(base_params)
+
+    # Build index by param name (first occurrence wins)
+    name_to_idx = {}
+    for i, p in enumerate(out):
+        n = _param_name_from_workspace_def(p)
+        if n and n not in name_to_idx:
+            name_to_idx[n] = i
+
+    normalized = []
+    for raw in override_strs:
+        norm = _normalize_param_override(raw)
+        if norm is None:
+            continue
+        n = _param_name_from_workspace_def(norm)
+        if not n:
+            raise ValueError("Could not extract parameter name from override: '%s'" % norm)
+        normalized.append((n, norm))
+
+    # Apply overrides
+    for n, norm in normalized:
+        if n in name_to_idx:
+            out[name_to_idx[n]] = norm
+        else:
+            out.append(norm)
+
+    print("[tnpEGM_fitter] Applied %d fit parameter override(s)." % len(normalized))
+    for n, norm in normalized:
+        print("  - %s -> %s" % (n, norm))
+
+    return out
 
 # Handle both relative and absolute paths for config file import
 settings_path = args.settings
@@ -296,19 +392,30 @@ if  args.doFit:
 #    sampleToFit.dump()
     print(sampleToFit)
     print(tnpConf.tnpParNomFit)
+
+    # Apply any CLI overrides once (avoid repeating inside multiprocessing workers)
+    try:
+        tnpParNomFit_over = apply_fit_param_overrides(tnpConf.tnpParNomFit, args.fitParam)
+        tnpParAltSigFit_over = apply_fit_param_overrides(tnpConf.tnpParAltSigFit, args.fitParam)
+        tnpParAltSigFit_addGaus_over = apply_fit_param_overrides(tnpConf.tnpParAltSigFit_addGaus, args.fitParam)
+        tnpParAltBkgFit_over = apply_fit_param_overrides(tnpConf.tnpParAltBkgFit, args.fitParam)
+    except Exception as e:
+        print("[tnpEGM_fitter] ERROR while parsing --fitParam override(s): %s" % str(e))
+        sys.exit(1)
+
     def parallel_fit(ib):
         print(ib)
         print(tnpBins['bins'][ib])
         if (args.binNumber >= 0 and ib == args.binNumber) or args.binNumber < 0:
             if args.altSig and not args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltSigFit )
+                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParAltSigFit_over )
             elif args.altSig and args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltSigFit_addGaus, 1)
+                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParAltSigFit_addGaus_over, 1)
             elif args.altBkg:
                 # Use standard alternative background fit (no polynomial distinction for now)
-                tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltBkgFit )
+                tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpParAltBkgFit_over )
             else:
-                tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
+                tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpParNomFit_over )
                 #tnpRoparallel_fitot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
     print(sampleToFit)
     print(tnpConf.tnpParNomFit)
