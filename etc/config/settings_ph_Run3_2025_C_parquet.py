@@ -81,21 +81,19 @@ biningDef = [
 cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17 && tag_Ele_cutBased == 3'
 
 # Additional cuts per bin (can be used for systematic studies)
-additionalCuts = { 
-    0 : 'tag_Ele_pt > 33',  # Can add more specific cuts if needed
-    1 : 'tag_Ele_pt > 33',
-    2 : 'tag_Ele_pt > 33',
-    3 : 'tag_Ele_pt > 33',
-    4 : 'tag_Ele_pt > 33',
-    5 : 'tag_Ele_pt > 33',
-    6 : 'tag_Ele_pt > 33',
-    7 : 'tag_Ele_pt > 33',
-    8 : 'tag_Ele_pt > 33',
-    9 : 'tag_Ele_pt > 33'
+# Key = bin index (0-based), value = extra cut string combined with bin cut via &&
+additionalCuts = {
+    0: 'tag_Ele_pt > 45',
+    1: 'tag_Ele_pt > 45',
+    2: 'tag_Ele_pt > 45',
+    3: 'tag_Ele_pt > 45',
+    4: 'tag_Ele_pt > 45',
+    5: 'tag_Ele_pt > 45',
+    6: 'tag_Ele_pt > 45',
+    7: 'tag_Ele_pt > 45',
+    8: 'tag_Ele_pt > 45',
+    9: 'tag_Ele_pt > 45',
 }
-
-#### For now, no additional cuts 
-additionalCuts = None
 
 #############################################################
 ########## fitting params to tune fit by hand if necessary
@@ -145,7 +143,7 @@ parquet_pattern = '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_E
 parquet_config = {
     'data_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2025_*_EGamma*_synchronous/',
     'mc_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2024_simulation_DY_NLO_synchronous',
-    'output_dir': '/eos/user/m/mcampana/www/EGamma/Run3_SF/',
+    'output_dir': '/eos/user/m/mcampana/www/EGamma/Run3_SF/v2',
     'mass_range': [60, 120],       # Invariant mass range for TnP fits
     'n_mass_bins': 60,             # Number of mass bins in histograms
     # Note: flag_column will be determined dynamically based on working point

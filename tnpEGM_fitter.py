@@ -91,6 +91,15 @@ parser.add_argument(
         "Example: --fitParam 'sigmaP=1.2,0.5,6.0' --fitParam 'betaF[0.03,0.0001,0.2]'"
     ),
 )
+parser.add_argument(
+    '--additionalCutsMode',
+    default='both',
+    choices=['passOnly', 'both'],
+    help=(
+        "How to apply settings.additionalCuts when creating binning (--createBins/--checkBins): "
+        "'passOnly' applies the extra cut only to Pass (probe definition), 'both' applies it to both Pass and Fail."
+    ),
+)
 parser.add_argument('settings'     , default = None       , help = 'setting file [mandatory]')
 
 
@@ -148,10 +157,10 @@ def _normalize_param_override(override_str):
     )
 
 
-def apply_fit_param_overrides(base_params, override_strs):
+def apply_fit_param_overrides(base_params, override_strs, *, _print=True, allow_new=False):
     """
     Return a new list where parameters in override_strs replace same-name entries in base_params.
-    Unknown (new) parameters are appended.
+    By default, unknown (new) parameters raise an error (allow_new=False).
     """
     if not override_strs:
         return list(base_params)
@@ -180,11 +189,17 @@ def apply_fit_param_overrides(base_params, override_strs):
         if n in name_to_idx:
             out[name_to_idx[n]] = norm
         else:
-            out.append(norm)
+            if allow_new:
+                out.append(norm)
+            else:
+                raise ValueError(
+                    "Override requested for unknown parameter '%s' (not present in settings list)" % n
+                )
 
-    print("[tnpEGM_fitter] Applied %d fit parameter override(s)." % len(normalized))
-    for n, norm in normalized:
-        print("  - %s -> %s" % (n, norm))
+    if _print:
+        print("[tnpEGM_fitter] Applied %d fit parameter override(s)." % len(normalized))
+        for n, norm in normalized:
+            print("  - %s -> %s" % (n, norm))
 
     return out
 
@@ -238,7 +253,7 @@ print(outputDirectory)
 ####################################################################
 if args.checkBins:
     tnpBins = tnpBiner.createBins(tnpConf.biningDef,tnpConf.cutBase)
-    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts )
+    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts, mode=args.additionalCutsMode )
     for ib in range(len(tnpBins['bins'])):
         print((tnpBins['bins'][ib]['name']))
         print(('  - cut: ',tnpBins['bins'][ib]['cut']))
@@ -249,7 +264,7 @@ if args.createBins:
             shutil.rmtree( outputDirectory )
     os.makedirs( outputDirectory )
     tnpBins = tnpBiner.createBins(tnpConf.biningDef,tnpConf.cutBase)
-    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts )
+    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts, mode=args.additionalCutsMode )
     pickle.dump( tnpBins, open( '%s/bining.pkl'%(outputDirectory),'wb') )
     print(('created dir: %s ' % outputDirectory))
     print('bining created successfully... ')
@@ -257,6 +272,13 @@ if args.createBins:
     sys.exit(0)
 
 tnpBins = pickle.load( open( '%s/bining.pkl'%(outputDirectory),'rb') )
+# Re-apply any additional per-bin cuts at runtime in case settings have changed
+try:
+    tnpBiner.tuneCuts(tnpBins, tnpConf.additionalCuts, mode=args.additionalCutsMode)
+    if tnpConf.additionalCuts is not None:
+        print("[tnpEGM_fitter] Applied additionalCuts from settings to bin definitions.")
+except Exception as e:
+    print("[tnpEGM_fitter] Warning: could not apply additionalCuts: %s" % e)
 
 
 ####################################################################
@@ -393,12 +415,31 @@ if  args.doFit:
     print(sampleToFit)
     print(tnpConf.tnpParNomFit)
 
-    # Apply any CLI overrides once (avoid repeating inside multiprocessing workers)
+    # Apply CLI overrides once, only for the chosen fit model (avoid repeated prints)
     try:
-        tnpParNomFit_over = apply_fit_param_overrides(tnpConf.tnpParNomFit, args.fitParam)
-        tnpParAltSigFit_over = apply_fit_param_overrides(tnpConf.tnpParAltSigFit, args.fitParam)
-        tnpParAltSigFit_addGaus_over = apply_fit_param_overrides(tnpConf.tnpParAltSigFit_addGaus, args.fitParam)
-        tnpParAltBkgFit_over = apply_fit_param_overrides(tnpConf.tnpParAltBkgFit, args.fitParam)
+        if args.altSig and args.addGaus:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParAltSigFit_addGaus, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "altSig+Gaus"
+        elif args.altSig:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParAltSigFit, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "altSig"
+        elif args.altBkg:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParAltBkgFit, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "altBkg"
+        else:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParNomFit, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "nominal"
+        print("[tnpEGM_fitter] Fit model selected: %s" % fitKind)
+        print("[tnpEGM_fitter] Effective fit parameters (post-override):")
+        print(tnpParamsForFit)
     except Exception as e:
         print("[tnpEGM_fitter] ERROR while parsing --fitParam override(s): %s" % str(e))
         sys.exit(1)
@@ -408,20 +449,27 @@ if  args.doFit:
         print(tnpBins['bins'][ib])
         if (args.binNumber >= 0 and ib == args.binNumber) or args.binNumber < 0:
             if args.altSig and not args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParAltSigFit_over )
+                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
             elif args.altSig and args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParAltSigFit_addGaus_over, 1)
+                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit, 1)
             elif args.altBkg:
                 # Use standard alternative background fit (no polynomial distinction for now)
-                tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpParAltBkgFit_over )
+                tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
             else:
-                tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpParNomFit_over )
+                tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
                 #tnpRoparallel_fitot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
     print(sampleToFit)
+    print("[tnpEGM_fitter] Settings nominal parameters (pre-override):")
     print(tnpConf.tnpParNomFit)
     print(parallel_fit)
     pool = Pool()
-    pool.map(parallel_fit, list(range(len(tnpBins['bins']))))
+    # If refitting a single bin, avoid multiprocessing (cleaner logs, faster startup)
+    if args.binNumber >= 0:
+        parallel_fit(args.binNumber)
+    else:
+        pool.map(parallel_fit, list(range(len(tnpBins['bins']))))
+    pool.close()
+    pool.join()
     #parallel_fit(range(len(tnpBins['bins']))[0])
     args.doPlot = True
      

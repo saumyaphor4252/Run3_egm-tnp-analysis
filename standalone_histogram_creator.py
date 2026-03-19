@@ -151,6 +151,30 @@ def apply_base_selection(df, cut_expression):
         return df
 
 
+def build_cut_mask(df, cut_expression, label="additionalCuts"):
+    """
+    Build a boolean mask for an extra cut expression (same syntax as cutBase/additionalCuts).
+    Returns a numpy bool array; on failure, returns an array of True (no extra selection).
+    """
+    if not cut_expression or str(cut_expression).strip() == "":
+        return np.ones(len(df), dtype=bool)
+
+    print(f"  Applying {label}: {cut_expression}")
+
+    expr = cut_expression.replace('&&', '&').replace('||', '|')
+    try:
+        mask = df.eval(expr)
+        if mask.dtype != bool:
+            print(f"  Warning: {label} '{cut_expression}' did not produce a boolean mask, ignoring.")
+            return np.ones(len(df), dtype=bool)
+        print(f"  {label}: kept {mask.sum()} / {len(mask)} events")
+        return mask.values
+    except Exception as e:
+        print(f"  Error applying {label} '{cut_expression}': {e}")
+        print("  Ignoring this extra cut.")
+        return np.ones(len(df), dtype=bool)
+
+
 def evaluate_flag_condition(df, flag_expression, flag_name):
     """
     Evaluate the flag condition on the DataFrame
@@ -238,7 +262,17 @@ def evaluate_flag_condition(df, flag_expression, flag_name):
         print("  Suggestion: Use column names like 'medium', 'tight', 'loose', 'veto'")
         return np.zeros(len(df), dtype=bool)
 
-def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, output_dir, output_file_path=None, pu_corrector=None):
+def create_histograms_for_bins(
+    df,
+    kinematic_bins,
+    flag_expression,
+    flag_name,
+    output_dir,
+    output_file_path=None,
+    pu_corrector=None,
+    additional_cuts=None,
+    additional_cuts_mode="both",
+):
     """
     Create pass/fail histograms for each kinematic bin
 
@@ -253,8 +287,13 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
     """
     import ROOT
 
-    # Evaluate pass/fail condition
-    pass_mask = evaluate_flag_condition(df, flag_expression, flag_name)
+    # Evaluate "baseline" pass/fail condition from flag (working point)
+    base_pass_mask = evaluate_flag_condition(df, flag_expression, flag_name)
+    if additional_cuts_mode not in ["passOnly", "both"]:
+        raise ValueError(
+            "Invalid additional_cuts_mode='%s' (expected 'passOnly' or 'both')"
+            % additional_cuts_mode
+        )
 
     # Compute PU weights (returns ones when pu_corrector is None)
     pu_weights = get_pu_weights(df, pu_corrector)
@@ -278,7 +317,7 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
     eta_bins = kinematic_bins['eta']
     
     total_bins_created = 0
-    bin_counter = 0  # Sequential bin numbering
+    bin_counter = 0  # Sequential bin numbering (matches TnP convention)
     
     print(f"\nCreating histograms for {len(pt_bins)-1} pT bins × {len(eta_bins)-1} eta bins")
     
@@ -289,7 +328,7 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
         for i_eta in range(len(eta_bins)-1):
             eta_min, eta_max = eta_bins[i_eta], eta_bins[i_eta+1]
             
-            # Define bin selection
+            # Define kinematic bin selection (eta/pt only)
             bin_mask = (
                 (df['ph_pt'] >= pt_min) & 
                 (df['ph_pt'] < pt_max) & 
@@ -301,17 +340,29 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
             #if n_events_bin < 10:  # Skip bins with too few events
             #    continue
                 
-            # Get invariant mass for this bin
-            mass_values = df[bin_mask]['pair_mass'].values
-            weights = df[bin_mask].get('totWeight', pd.Series(np.ones(n_events_bin))).values
-            
-            # If totWeight column doesn't exist, use unit weights
-            if 'totWeight' not in df.columns:
-                weights = np.ones(n_events_bin)
-            
-            # Separate pass and fail events
-            pass_events_bin = bin_mask & pass_mask
-            fail_events_bin = bin_mask & (~pass_mask)
+            # Start from kinematic selection
+            kinematic_mask = bin_mask
+
+            # Apply any extra per-bin probe definition from settings.additionalCuts, if provided.
+            # Two modes:
+            # - passOnly (default): extra cut used only for Pass, Fail is just !(base_pass)
+            # - both: extra cut applied for both Pass and Fail (Fail becomes !(base_pass) && extra_cut)
+            if additional_cuts and bin_counter in additional_cuts:
+                extra_expr = additional_cuts[bin_counter]
+                extra_mask = build_cut_mask(df, extra_expr, label=f"additionalCuts[{bin_counter}]")
+                pass_mask = base_pass_mask & extra_mask
+                if additional_cuts_mode == "both":
+                    fail_mask = (~base_pass_mask) & extra_mask
+                else:
+                    # passOnly
+                    fail_mask = ~base_pass_mask
+            else:
+                pass_mask = base_pass_mask
+                fail_mask = ~base_pass_mask
+
+            # Separate pass and fail events inside this kinematic bin
+            pass_events_bin = kinematic_mask & pass_mask
+            fail_events_bin = kinematic_mask & fail_mask
             
             n_pass = np.sum(pass_events_bin)
             n_fail = np.sum(fail_events_bin)
@@ -373,7 +424,7 @@ def create_histograms_for_bins(df, kinematic_bins, flag_expression, flag_name, o
     print(f"✓ Histograms saved to: {output_file}")
 
 def load_config_file(config_path):
-    """Load configuration file and extract flags and binning"""
+    """Load configuration file and extract flags, binning, parquet config and cuts"""
     
     # Add the config directory to Python path
     config_dir = os.path.dirname(config_path)
@@ -413,10 +464,11 @@ def load_config_file(config_path):
     parquet_pattern = getattr(config_module, 'parquet_pattern', None)
     parquet_config = getattr(config_module, 'parquet_config', {})
     
-    # Extract base selection cuts
+    # Extract base selection cuts and any per-bin additional cuts
     cut_base = getattr(config_module, 'cutBase', None)
+    additional_cuts = getattr(config_module, 'additionalCuts', None)
     
-    return flags, kinematic_bins, parquet_pattern, parquet_config, cut_base
+    return flags, kinematic_bins, parquet_pattern, parquet_config, cut_base, additional_cuts
 
 def main():
     parser = argparse.ArgumentParser(description='Create pass/fail histograms from Parquet files')
@@ -428,11 +480,20 @@ def main():
     parser.add_argument('--analysis', default='tnpEleID', help='Analysis type (tnpEleID, tnpPhoID, etc.)')
     parser.add_argument('--sample-type', default='data', choices=['data', 'mc'], help='Sample type: data or mc')
     parser.add_argument('--pu-json', default=None, help='Path to correctionlib PU weights JSON (gz allowed); applied only for MC')
+    parser.add_argument(
+        '--additionalCutsMode',
+        default='both',
+        choices=['passOnly', 'both'],
+        help=(
+            "How to apply settings.additionalCuts in each kinematic bin: "
+            "'passOnly' uses it only for Pass; 'both' applies it to both Pass and Fail."
+        ),
+    )
     
     args = parser.parse_args()
     
     # Load configuration
-    flags, kinematic_bins, parquet_pattern, parquet_config, cut_base = load_config_file(args.config)
+    flags, kinematic_bins, parquet_pattern, parquet_config, cut_base, additional_cuts = load_config_file(args.config)
     
     # Check if flag exists
     if args.flag not in flags:
@@ -541,7 +602,9 @@ def main():
             args.flag,
             output_dir,
             chunk_output_file,
-            pu_corrector=pu_corrector
+            pu_corrector=pu_corrector,
+            additional_cuts=additional_cuts,
+            additional_cuts_mode=args.additionalCutsMode,
         )
     
         # Free memory explicitly
@@ -561,7 +624,18 @@ def main():
 if __name__ == "__main__":
     sys.exit(main())
 
-def create_tnp_histograms(input_path, output_file, flag_column, eta_bins, pt_bins, mass_range, n_mass_bins, force_recreate=False):
+def create_tnp_histograms(
+    input_path,
+    output_file,
+    flag_column,
+    eta_bins,
+    pt_bins,
+    mass_range,
+    n_mass_bins,
+    force_recreate=False,
+    additional_cuts=None,
+    additional_cuts_mode="both",
+):
     """
     Public interface to create TnP histograms from Parquet files
     
@@ -624,8 +698,18 @@ def create_tnp_histograms(input_path, output_file, flag_column, eta_bins, pt_bin
         # Extract flag name from output file  
         flag_name = os.path.basename(output_file).split('_')[-1].replace('.root', '')
         
-        # Create histograms
-        create_histograms_for_bins(df_combined, kinematic_bins, flag_expression, flag_name, os.path.dirname(output_file), output_file)
+        # Create histograms (no PU reweighting, no per-bin additional cuts by default)
+        create_histograms_for_bins(
+            df_combined,
+            kinematic_bins,
+            flag_expression,
+            flag_name,
+            os.path.dirname(output_file),
+            output_file,
+            pu_corrector=None,
+            additional_cuts=additional_cuts,
+            additional_cuts_mode=additional_cuts_mode,
+        )
         
         return True
         

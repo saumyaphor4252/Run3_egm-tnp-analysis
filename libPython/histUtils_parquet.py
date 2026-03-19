@@ -265,7 +265,15 @@ class ParquetHistogramMaker:
             var_values = selected_df[var['name']].values
             
             # Pass events
-            pass_mask = flag_result
+            extra_pass_expr = bin_def.get('cutExtraPass', None)
+            if extra_pass_expr is not None:
+                extra_mask = self._evaluate_cut_string(selected_df, extra_pass_expr)
+                # Pass = base_flag && extra_pass
+                pass_mask = flag_result & extra_mask
+                # Fail = !(base_flag && extra_pass) within the bin
+                fail_mask = ~(flag_result & extra_mask)
+            else:
+                pass_mask = flag_result
             if np.any(pass_mask):
                 pass_hists[bin_name].fill(
                     var_values[pass_mask],
@@ -273,7 +281,8 @@ class ParquetHistogramMaker:
                 )
             
             # Fail events  
-            fail_mask = ~flag_result
+            if extra_pass_expr is None:
+                fail_mask = ~flag_result
             if np.any(fail_mask):
                 fail_hists[bin_name].fill(
                     var_values[fail_mask], 
