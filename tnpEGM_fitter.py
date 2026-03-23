@@ -7,6 +7,7 @@ import pickle
 import shutil
 from multiprocessing import Pool
 import numpy as np
+import re
 
 # Handle numpy compatibility for older versions
 import warnings
@@ -15,6 +16,51 @@ with warnings.catch_warnings():
     if not hasattr(np, "bool"):
         np.bool = bool
 
+def load_config_file(config_path):
+    """Load configuration file and extract flags and binning"""
+    
+    # Add the config directory to Python path
+    config_dir = os.path.dirname(config_path)
+    if config_dir not in sys.path:
+        sys.path.insert(0, config_dir)
+    
+    # Import the config module
+    config_name = os.path.basename(config_path).replace('.py', '')
+    config_module = __import__(config_name)
+    
+    # Extract flags
+    flags = getattr(config_module, 'flags', {})
+    
+    # Extract kinematic binning from biningDef (TnP framework standard)
+    bining_def = getattr(config_module, 'biningDef', None)
+    
+    if bining_def:
+        # Convert biningDef format to our format
+        kinematic_bins = {}
+        for bin_def in bining_def:
+            var_name = bin_def['var']
+            if var_name in ['el_pt','ph_pt', 'pt']:
+                kinematic_bins['pt'] = bin_def['bins']
+            elif var_name in ['el_eta','ph_eta', 'el_sc_eta', 'eta']:
+                kinematic_bins['eta'] = bin_def['bins']
+        
+        print(f"Using binning from config: pt={len(kinematic_bins.get('pt', []))-1} bins, eta={len(kinematic_bins.get('eta', []))-1} bins")
+    else:
+        # Fallback to standard electron binning if no biningDef found
+        kinematic_bins = getattr(config_module, 'binning', {
+            'pt': [10, 15, 20, 25, 30, 35, 40, 50, 60, 80, 100, 200],
+            'eta': [-2.5, -2.0, -1.566, -1.444, -0.8, 0.0, 0.8, 1.444, 1.566, 2.0, 2.5]
+        })
+        print("Warning: No biningDef found in config, using fallback binning")
+    
+    # Extract parquet file patterns and config
+    parquet_pattern = getattr(config_module, 'parquet_pattern', None)
+    parquet_config = getattr(config_module, 'parquet_config', {})
+    
+    # Extract base selection cuts
+    cut_base = getattr(config_module, 'cutBase', None)
+    
+    return flags, kinematic_bins, parquet_pattern, parquet_config, cut_base
 
 parser = argparse.ArgumentParser(description='tnp EGM fitter')
 parser.add_argument('--checkBins'  , action='store_true'  , help = 'check  bining definition')
@@ -33,6 +79,27 @@ parser.add_argument('--iBin'       , dest = 'binNumber'   , type = int,  default
 parser.add_argument('--flag'       , default = None       , help ='WP to test')
 parser.add_argument('--flag2'       , default = None       , help ='WP2 to test')
 parser.add_argument('--parquet'    , action='store_true'  , help = 'use Parquet input files (faster I/O, outputs ROOT histograms for compatibility)')
+parser.add_argument(
+    '--fitParam',
+    action='append',
+    default=[],
+    help=(
+        "Override fit parameter(s) from settings file. Can be repeated. "
+        "Accepted formats: "
+        "1) RooFit workspace: 'name[val]' or 'name[val,min,max]' "
+        "2) CSV: 'name=val' or 'name=val,min,max' "
+        "Example: --fitParam 'sigmaP=1.2,0.5,6.0' --fitParam 'betaF[0.03,0.0001,0.2]'"
+    ),
+)
+parser.add_argument(
+    '--additionalCutsMode',
+    default='both',
+    choices=['passOnly', 'both'],
+    help=(
+        "How to apply settings.additionalCuts when creating binning (--createBins/--checkBins): "
+        "'passOnly' applies the extra cut only to Pass (probe definition), 'both' applies it to both Pass and Fail."
+    ),
+)
 parser.add_argument('settings'     , default = None       , help = 'setting file [mandatory]')
 
 
@@ -46,6 +113,95 @@ print(('===> settings %s <===' % args.settings))
 import importlib
 import importlib.util
 import os
+
+
+def _param_name_from_workspace_def(param_def):
+    """
+    Extract parameter name from a RooFit workspace string like 'sigmaP[1,0.5,6]'.
+    Returns None if not parseable.
+    """
+    if not isinstance(param_def, str):
+        return None
+    m = re.match(r'^\s*([A-Za-z_]\w*)\s*\[', param_def)
+    return m.group(1) if m else None
+
+
+def _normalize_param_override(override_str):
+    """
+    Normalize override into RooFit workspace syntax 'name[... ]'.
+    Supports either workspace syntax already, or 'name=val[,min,max]'.
+    """
+    if override_str is None:
+        return None
+    s = str(override_str).strip()
+    if s == "":
+        return None
+
+    # Already in workspace syntax
+    if "[" in s and s.endswith("]"):
+        return s
+
+    # CSV syntax: name=val or name=val,min,max
+    if "=" in s:
+        name, rest = s.split("=", 1)
+        name = name.strip()
+        rest = rest.strip()
+        if name == "" or rest == "":
+            raise ValueError("Malformed --fitParam override: '%s'" % s)
+        # Keep rest as-is (commas preserved) so RooFit can parse floats/ints
+        return "%s[%s]" % (name, rest)
+
+    # As a last resort, treat as just a name (not useful)
+    raise ValueError(
+        "Malformed --fitParam override '%s'. Expected 'name[val,...]' or 'name=val,...'" % s
+    )
+
+
+def apply_fit_param_overrides(base_params, override_strs, *, _print=True, allow_new=False):
+    """
+    Return a new list where parameters in override_strs replace same-name entries in base_params.
+    By default, unknown (new) parameters raise an error (allow_new=False).
+    """
+    if not override_strs:
+        return list(base_params)
+
+    out = list(base_params)
+
+    # Build index by param name (first occurrence wins)
+    name_to_idx = {}
+    for i, p in enumerate(out):
+        n = _param_name_from_workspace_def(p)
+        if n and n not in name_to_idx:
+            name_to_idx[n] = i
+
+    normalized = []
+    for raw in override_strs:
+        norm = _normalize_param_override(raw)
+        if norm is None:
+            continue
+        n = _param_name_from_workspace_def(norm)
+        if not n:
+            raise ValueError("Could not extract parameter name from override: '%s'" % norm)
+        normalized.append((n, norm))
+
+    # Apply overrides
+    for n, norm in normalized:
+        if n in name_to_idx:
+            out[name_to_idx[n]] = norm
+        else:
+            if allow_new:
+                out.append(norm)
+            else:
+                raise ValueError(
+                    "Override requested for unknown parameter '%s' (not present in settings list)" % n
+                )
+
+    if _print:
+        print("[tnpEGM_fitter] Applied %d fit parameter override(s)." % len(normalized))
+        for n, norm in normalized:
+            print("  - %s -> %s" % (n, norm))
+
+    return out
 
 # Handle both relative and absolute paths for config file import
 settings_path = args.settings
@@ -84,7 +240,9 @@ if not args.flag in list(tnpConf.flags.keys()) and not args.flag2 in list(tnpCon
     print((list(tnpConf.flags.keys())))
     sys.exit(1)
 
-outputDirectory = '%s/%s/' % (tnpConf.baseOutDir,args.flag)
+flags, kinematic_bins, parquet_pattern, parquet_config, cut_base = load_config_file(args.settings)
+
+outputDirectory = '%s/%s/' % (parquet_config['output_dir'],args.flag)
 
 print('===>  Output directory: ')
 print(outputDirectory)
@@ -95,7 +253,7 @@ print(outputDirectory)
 ####################################################################
 if args.checkBins:
     tnpBins = tnpBiner.createBins(tnpConf.biningDef,tnpConf.cutBase)
-    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts )
+    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts, mode=args.additionalCutsMode )
     for ib in range(len(tnpBins['bins'])):
         print((tnpBins['bins'][ib]['name']))
         print(('  - cut: ',tnpBins['bins'][ib]['cut']))
@@ -106,7 +264,7 @@ if args.createBins:
             shutil.rmtree( outputDirectory )
     os.makedirs( outputDirectory )
     tnpBins = tnpBiner.createBins(tnpConf.biningDef,tnpConf.cutBase)
-    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts )
+    tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts, mode=args.additionalCutsMode )
     pickle.dump( tnpBins, open( '%s/bining.pkl'%(outputDirectory),'wb') )
     print(('created dir: %s ' % outputDirectory))
     print('bining created successfully... ')
@@ -114,6 +272,13 @@ if args.createBins:
     sys.exit(0)
 
 tnpBins = pickle.load( open( '%s/bining.pkl'%(outputDirectory),'rb') )
+# Re-apply any additional per-bin cuts at runtime in case settings have changed
+try:
+    tnpBiner.tuneCuts(tnpBins, tnpConf.additionalCuts, mode=args.additionalCutsMode)
+    if tnpConf.additionalCuts is not None:
+        print("[tnpEGM_fitter] Applied additionalCuts from settings to bin definitions.")
+except Exception as e:
+    print("[tnpEGM_fitter] Warning: could not apply additionalCuts: %s" % e)
 
 
 ####################################################################
@@ -247,19 +412,64 @@ if args.mcSig :
 
 if  args.doFit:
 #    sampleToFit.dump()
+    print(sampleToFit)
+    print(tnpConf.tnpParNomFit)
+
+    # Apply CLI overrides once, only for the chosen fit model (avoid repeated prints)
+    try:
+        if args.altSig and args.addGaus:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParAltSigFit_addGaus, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "altSig+Gaus"
+        elif args.altSig:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParAltSigFit, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "altSig"
+        elif args.altBkg:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParAltBkgFit, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "altBkg"
+        else:
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParNomFit, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "nominal"
+        print("[tnpEGM_fitter] Fit model selected: %s" % fitKind)
+        print("[tnpEGM_fitter] Effective fit parameters (post-override):")
+        print(tnpParamsForFit)
+    except Exception as e:
+        print("[tnpEGM_fitter] ERROR while parsing --fitParam override(s): %s" % str(e))
+        sys.exit(1)
+
     def parallel_fit(ib):
+        print(ib)
+        print(tnpBins['bins'][ib])
         if (args.binNumber >= 0 and ib == args.binNumber) or args.binNumber < 0:
             if args.altSig and not args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltSigFit )
+                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
             elif args.altSig and args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltSigFit_addGaus, 1)
+                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit, 1)
             elif args.altBkg:
                 # Use standard alternative background fit (no polynomial distinction for now)
-                tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParAltBkgFit )
+                tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
             else:
-                tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
+                tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
+                #tnpRoparallel_fitot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
+    print(sampleToFit)
+    print("[tnpEGM_fitter] Settings nominal parameters (pre-override):")
+    print(tnpConf.tnpParNomFit)
+    print(parallel_fit)
     pool = Pool()
-    pool.map(parallel_fit, list(range(len(tnpBins['bins']))))
+    # If refitting a single bin, avoid multiprocessing (cleaner logs, faster startup)
+    if args.binNumber >= 0:
+        parallel_fit(args.binNumber)
+    else:
+        pool.map(parallel_fit, list(range(len(tnpBins['bins']))))
+    pool.close()
+    pool.join()
     #parallel_fit(range(len(tnpBins['bins']))[0])
     args.doPlot = True
      
@@ -383,3 +593,5 @@ else:
     print("Used standard ROOT mode: traditional workflow")
     print("All operations used ROOT files")
 print(" Results ready for downstream analysis")
+
+

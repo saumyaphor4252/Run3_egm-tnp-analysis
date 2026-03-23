@@ -93,13 +93,35 @@ def createBins( bining, cut ):
         } 
     return binDefinition
 
-def tuneCuts( bindef, cuts ) :
+def tuneCuts( bindef, cuts, mode='both' ) :
+    """
+    Apply per-bin additional cuts into the bin definitions.
+
+    mode='both' (backward compatible):
+      - append extra cut into bindef['bins'][ib]['cut'], so it affects both Pass and Fail.
+
+    mode='passOnly':
+      - do NOT append into bindef['bins'][ib]['cut'].
+      - instead store it as bindef['bins'][ib]['cutExtraPass'].
+        Downstream histogram filling should apply this cut only to the Pass definition.
+    """
     if cuts is None:
         return
-    
+
+    if mode not in ['both', 'passOnly']:
+        raise ValueError("Invalid tuneCuts mode='%s' (expected 'both' or 'passOnly')" % mode)
+
     for ibin in list(cuts.keys()):
         cut0 = bindef['bins'][ibin]['cut']
         cut1 = cuts[ibin]
-        bindef['bins'][ibin]['cut'] = '%s && %s ' % (cut0,cut1)
+
+        if mode == 'both':
+            bindef['bins'][ibin]['cut'] = '%s && %s ' % (cut0, cut1)
+            # Make sure we don't keep stale extra-pass key
+            if 'cutExtraPass' in bindef['bins'][ibin]:
+                del bindef['bins'][ibin]['cutExtraPass']
+        else:
+            # passOnly: keep original bin cut, store extra cut for Pass-only logic
+            bindef['bins'][ibin]['cutExtraPass'] = cut1
     
 

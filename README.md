@@ -16,7 +16,7 @@ Needs CMSSW_13 and over for python3 and easy parquet file handling
 cmsrel CMSSW_13_3_0
 cd CMSSW_13_3_0/src
 cmsenv
-git clone git@github.com:cms-egamma/egm_tnp_analysis.git -b py3_parquet_integration 
+git clone ssh://git@gitlab.cern.ch:7999/cms-egamma/egm-tnp-analysis.git -b py3_parquet_integration 
 cd egm_tnp_analysis
 make 
 ```

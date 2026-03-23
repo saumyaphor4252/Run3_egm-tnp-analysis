@@ -43,8 +43,8 @@ def makePassFailHistograms( sample, flag, bindef, var ):
 
     cdef TChain* tree
 
-    cdef TTreeFormula* flag_formula
     cdef vector[TTreeFormula*] bin_formulas
+    cdef vector[TTreeFormula*] flag_formulas
 
     cdef vector[TH1D*] hPass
     cdef vector[TH1D*] hFail
@@ -77,7 +77,9 @@ def makePassFailHistograms( sample, flag, bindef, var ):
 
     cutBinList = []
 
-    flag_formula = new TTreeFormula('Flag_Selection', str.encode(flag), tree)
+    # Build one flag formula per bin so that bin-dependent extra-pass cuts
+    # (bindef['bins'][ib]['cutExtraPass']) can be applied only to Pass.
+    # For bins without 'cutExtraPass', the formula reduces to the base 'flag'.
 
     for ib in range(len(bindef['bins'])):
         hPass.push_back(new TH1D('%s_Pass' % bindef['bins'][ib]['name'],bindef['bins'][ib]['title'],var['nbins'],var['min'],var['max']))
@@ -102,11 +104,24 @@ def makePassFailHistograms( sample, flag, bindef, var ):
 
         bin_formulas.push_back(new TTreeFormula('%s_Selection' % bindef['bins'][ib]['name'], str.encode(cutBin), tree))
 
+        extra_pass_expr_obj = None
+        if 'cutExtraPass' in bindef['bins'][ib]:
+            extra_pass_expr_obj = bindef['bins'][ib]['cutExtraPass']
+
+        # Default: apply only base flag for this bin
+        flag_expr_bin = flag
+        if extra_pass_expr_obj is not None:
+            # Apply extra-pass cut only to Pass definition:
+            # pass = base_flag && extra_cut
+            flag_expr_bin = '(%s && (%s))' % (flag, extra_pass_expr_obj)
+
+        flag_formulas.push_back(new TTreeFormula('%s_FlagSelection' % bindef['bins'][ib]['name'], str.encode(flag_expr_bin), tree))
+
         formulas_list.Add(<TObject*>bin_formulas[nbins])
+        formulas_list.Add(<TObject*>flag_formulas[nbins])
 
         nbins = nbins + 1
 
-    formulas_list.Add(<TObject*>flag_formula)
     tree.SetNotify(<TObject*> &formulas_list)
 
     ######################################
@@ -115,7 +130,13 @@ def makePassFailHistograms( sample, flag, bindef, var ):
 
     # Find out with variables are used to activate the corresponding branches
     replace_patterns = ['&', '|', '-', 'cos(', 'sqrt(', 'fabs(', 'abs(', '(', ')', '>', '<', '=', '!', '*', '/', '[', ']']
-    branches = " ".join(cutBinList) + " pair_mass " + flag
+    # Also activate branches used by extra-pass expressions (if any)
+    flag_all_expr = flag
+    for ib in range(len(bindef['bins'])):
+        if 'cutExtraPass' in bindef['bins'][ib] and bindef['bins'][ib]['cutExtraPass'] is not None:
+            flag_all_expr = "%s && (%s)" % (flag_all_expr, bindef['bins'][ib]['cutExtraPass'])
+
+    branches = " ".join(cutBinList) + " pair_mass " + flag_all_expr
     for p in replace_patterns:
         branches = branches.replace(p, ' ')
 
@@ -150,7 +171,7 @@ def makePassFailHistograms( sample, flag, bindef, var ):
         for bnidx in range(nbins):
             weight = bin_formulas[bnidx].EvalInstance(0)
             if weight:
-                if flag_formula.EvalInstance(0):
+                if flag_formulas[bnidx].EvalInstance(0):
                     hPass[bnidx].Fill(pair_mass, weight)
                 else:
                     hFail[bnidx].Fill(pair_mass, weight)

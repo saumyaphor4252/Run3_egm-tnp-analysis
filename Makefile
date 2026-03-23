@@ -15,10 +15,11 @@ cython-build:
 clean:
 	rm -f -r libPython/build/
 	rm -f libPython/histUtils.so
+	rm -f ibPython/*.so
 
 .PHONY: clean-cpp
 clean-cpp:
-	rm -f libPython/histUtils.cpp
+	rm -f libCpp/*.so
 
 .PHONY: clean-all
 clean-all: clean clean-cpp
