@@ -100,6 +100,14 @@ parser.add_argument(
         "'passOnly' applies the extra cut only to Pass (probe definition), 'both' applies it to both Pass and Fail."
     ),
 )
+parser.add_argument(
+    '--respectFitParamBounds',
+    action='store_true',
+    help=(
+        "Do not override fit-parameter initial values/ranges internally after building the workspace. "
+        "This makes --fitParam 'par[val,min,max]' bounds actually respected. "
+    ),
+)
 parser.add_argument('settings'     , default = None       , help = 'setting file [mandatory]')
 
 
@@ -113,6 +121,16 @@ print(('===> settings %s <===' % args.settings))
 import importlib
 import importlib.util
 import os
+
+
+def _copy_index_php(dest_dir):
+    """
+    Copy index.php from the directory where the command was launched (cwd) into
+    dest_dir, if such a file is present in the cwd.
+    """
+    src = os.path.join(os.getcwd(), 'index.php')
+    if os.path.isfile(src):
+        shutil.copy(src, os.path.join(dest_dir, 'index.php'))
 
 
 def _param_name_from_workspace_def(param_def):
@@ -263,6 +281,7 @@ if args.createBins:
     if os.path.exists( outputDirectory ):
             shutil.rmtree( outputDirectory )
     os.makedirs( outputDirectory )
+    _copy_index_php(outputDirectory)
     tnpBins = tnpBiner.createBins(tnpConf.biningDef,tnpConf.cutBase)
     tnpBiner.tuneCuts( tnpBins, tnpConf.additionalCuts, mode=args.additionalCutsMode )
     pickle.dump( tnpBins, open( '%s/bining.pkl'%(outputDirectory),'wb') )
@@ -444,19 +463,48 @@ if  args.doFit:
         print("[tnpEGM_fitter] ERROR while parsing --fitParam override(s): %s" % str(e))
         sys.exit(1)
 
+    # If the user explicitly overrode any fit parameter, automatically honour the
+    # boundaries they provided — do NOT let the internal sigmaF-from-sigmaP reset
+    # silently overwrite them.  --respectFitParamBounds is still accepted and has
+    # the same effect when no --fitParam overrides are given.
+    _has_overrides = bool(getattr(args, "fitParam", None))
+    _respect_bounds = getattr(args, "respectFitParamBounds", False) or _has_overrides
+
     def parallel_fit(ib):
         print(ib)
         print(tnpBins['bins'][ib])
         if (args.binNumber >= 0 and ib == args.binNumber) or args.binNumber < 0:
+            reset_sigmaf_from_sigmap = not _respect_bounds
             if args.altSig and not args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
+                tnpRoot.histFitterAltSig(
+                    sampleToFit,
+                    tnpBins['bins'][ib],
+                    tnpParamsForFit,
+                    resetSigmaFfromSigmaP=reset_sigmaf_from_sigmap,
+                )
             elif args.altSig and args.addGaus:
-                tnpRoot.histFitterAltSig(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit, 1)
+                tnpRoot.histFitterAltSig(
+                    sampleToFit,
+                    tnpBins['bins'][ib],
+                    tnpParamsForFit,
+                    1,
+                    resetSigmaFfromSigmaP=reset_sigmaf_from_sigmap,
+                )
             elif args.altBkg:
                 # Use standard alternative background fit (no polynomial distinction for now)
-                tnpRoot.histFitterAltBkg(  sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
+                tnpRoot.histFitterAltBkg(
+                    sampleToFit,
+                    tnpBins['bins'][ib],
+                    tnpParamsForFit,
+                    resetSigmaFfromSigmaP=reset_sigmaf_from_sigmap,
+                )
             else:
-                tnpRoot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpParamsForFit )
+                tnpRoot.histFitterNominal(
+                    sampleToFit,
+                    tnpBins['bins'][ib],
+                    tnpParamsForFit,
+                    resetSigmaFfromSigmaP=reset_sigmaf_from_sigmap,
+                )
                 #tnpRoparallel_fitot.histFitterNominal( sampleToFit, tnpBins['bins'][ib], tnpConf.tnpParNomFit )
     print(sampleToFit)
     print("[tnpEGM_fitter] Settings nominal parameters (pre-override):")
@@ -491,7 +539,10 @@ if  args.doPlot:
     plottingDir = '%s/plots/%s/%s' % (outputDirectory,sampleToFit.name,fitType)
     if not os.path.exists( plottingDir ):
         os.makedirs( plottingDir )
-    shutil.copy('etc/inputs/index.php.listPlots','%s/index.php' % plottingDir)
+    for _d in ('%s/plots' % outputDirectory,
+               '%s/plots/%s' % (outputDirectory, sampleToFit.name),
+               plottingDir):
+        _copy_index_php(_d)
 
     for ib in range(len(tnpBins['bins'])):
         if (args.binNumber >= 0 and ib == args.binNumber) or args.binNumber < 0:
