@@ -74,12 +74,12 @@ Everything will be done for a specific flag (so the settings can be the same for
 
 4. **Create the histograms** with the different cuts... here logic has changed and we use a standalone script that
 - extracts from the setting file binning,selection and flag information
-- uses .paruet input
+- uses .parquet input
 - produces output histograms in .root file in a totally compatible format with the rest of the fitter 
 NOTE: the PU reweighting in MC is performed at this step only when the PU json is specified as input 
 
 from now on use the --parquet flag  in your fitting and sumUp steps. 
-For MC
+For MC (modify your PU according to the year.Use the centrally produced and recommended PU json -  the file linked here was a private production, analogous to the central one, since the central file was not available yet)
    ```bash
 
    python3 standalone_histogram_creator.py \
