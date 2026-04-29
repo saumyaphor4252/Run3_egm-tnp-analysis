@@ -216,6 +216,14 @@ def histFitterAltBkg(sample, tnpBin, tnpWorkspaceParam, *, resetSigmaFfromSigmaP
         "Exponential::bkgPass(x, alphaP)",
         "Exponential::bkgFail(x, alphaF)",
         ]
+    #tnpWorkspaceFunc = [
+    #    "Gaussian::sigResPass(x,meanP,sigmaP)",
+    #    "Gaussian::sigResFail(x,meanF,sigmaF)",
+    #    # "Exponential::bkgPass(x, alphaP)",
+    #    # "Exponential::bkgFail(x, alphaF)",
+    #    "Chebychev::bkgPass(x,{c0P ,c1P ,c2P ,c3P })",
+    #    "Chebychev::bkgFail(x,{c0F ,c1F ,c2F ,c3F })",
+    #    ]
 
     tnpWorkspace = []
     tnpWorkspace.extend(tnpWorkspaceParam)
