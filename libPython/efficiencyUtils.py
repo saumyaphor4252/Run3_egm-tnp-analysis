@@ -95,8 +95,8 @@ class efficiency:
         ##NEW PROPOSAL##
         for isyst in range(2,6):
             self.systCombined += self.syst[isyst]*self.syst[isyst] 
-        self.systCombined= math.sqrt(self.systCombined/3) #RMS/sqrtN
-        self.systCombined = math.sqrt(self.systCombined*self.systCombined/4 + self.syst[6]*self.syst[6] + self.syst[0]*self.syst[0]+ self.syst[1]*self.syst[1]) #sum in quad with syst_altMC, statData and statMC
+        self.systCombined= math.sqrt(self.systCombined/2) #RMS/sqrtN
+        self.systCombined = math.sqrt(self.systCombined*self.systCombined/3 + self.syst[6]*self.syst[6] + self.syst[0]*self.syst[0]+ self.syst[1]*self.syst[1]) #sum in quad with syst_altMC, statData and statMC
 
     def __add__(self,eff):
         if self.effData < 0 :

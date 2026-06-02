@@ -36,6 +36,13 @@ public:
   void textParForCanvas(RooFitResult *resP, RooFitResult *resF, TPad *p);
   
   void fixSigmaFtoSigmaP(bool fix=true) { _fixSigmaFtoSigmaP= fix;}
+  // By default we reset sigmaF from sigmaP before fitting Fail.
+  // Disable this to respect user-provided sigmaF init/range (e.g. from --fitParam).
+  void resetSigmaFfromSigmaP(bool reset=true) { _resetSigmaFfromSigmaP = reset; }
+  // Generic switch: if respect=true, we avoid internal post-workspace tweaks
+  // that would override user-provided parameter values/ranges.
+  // Currently this controls the sigmaF<-sigmaP reset before the Fail fit.
+  void respectFitParamBounds(bool respect=true) { _resetSigmaFfromSigmaP = !respect; }
 
   void setFitRange(double xMin,double xMax) { _xFitMin = xMin; _xFitMax = xMax; }
 private:
@@ -45,11 +52,12 @@ private:
   double _nTotP, _nTotF;
   bool _useMinos;
   bool _fixSigmaFtoSigmaP;
+  bool _resetSigmaFfromSigmaP;
   double _xFitMin,_xFitMax;
   int _nBins = 10000;
 };
 
-tnpFitter::tnpFitter(TFile *filein, std::string histname   ) : _useMinos(false),_fixSigmaFtoSigmaP(false) {
+tnpFitter::tnpFitter(TFile *filein, std::string histname   ) : _useMinos(false),_fixSigmaFtoSigmaP(false),_resetSigmaFfromSigmaP(true) {
   RooMsgService::instance().setGlobalKillBelow(RooFit::WARNING);
   _histname_base = histname;  
 
@@ -76,7 +84,7 @@ tnpFitter::tnpFitter(TFile *filein, std::string histname   ) : _useMinos(false),
   _xFitMax = 120;
 }
 
-tnpFitter::tnpFitter(TH1 *hPass, TH1 *hFail, std::string histname  ) : _useMinos(false),_fixSigmaFtoSigmaP(false) {
+tnpFitter::tnpFitter(TH1 *hPass, TH1 *hFail, std::string histname  ) : _useMinos(false),_fixSigmaFtoSigmaP(false),_resetSigmaFfromSigmaP(true) {
   RooMsgService::instance().setGlobalKillBelow(RooFit::WARNING);
   _histname_base = histname;
   
@@ -174,8 +182,10 @@ void tnpFitter::fits(bool mcTruth,bool isMC,string title, bool isaddGaus) {
     _work->var("sigmaF")->setConstant();
   }
 
-  _work->var("sigmaF")->setVal(_work->var("sigmaP")->getVal());
-  _work->var("sigmaF")->setRange(0.8* _work->var("sigmaP")->getVal(), 3.0* _work->var("sigmaP")->getVal());
+  if( _resetSigmaFfromSigmaP ) {
+    _work->var("sigmaF")->setVal(_work->var("sigmaP")->getVal());
+    _work->var("sigmaF")->setRange(0.8* _work->var("sigmaP")->getVal(), 3.0* _work->var("sigmaP")->getVal());
+  }
   if( isMC == 1 ) resFail = pdfFail->fitTo(*_work->data("hFail"), Minimizer("Minuit2", "MIGRAD"), Minos(_useMinos), Strategy(2), SumW2Error(kTRUE),Save(),Range("fitMassRange"));
   else resFail = pdfFail->fitTo(*_work->data("hFail"), Minimizer("Minuit2", "MIGRAD"), Minos(_useMinos), Strategy(2), SumW2Error(kFALSE),Save(),Range("fitMassRange"));
   //RooFitResult* resFail = pdfFail->fitTo(*_work->data("hFail"),Minos(_useMinos),SumW2Error(kTRUE),Save());

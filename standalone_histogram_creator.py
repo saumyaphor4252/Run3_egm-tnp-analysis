@@ -112,6 +112,8 @@ def apply_base_selection(df, cut_expression):
         'tag_Ele_q': 'tag_Ele_q',
         'ph_pt': 'ph_pt',
         'ph_eta': 'ph_eta',
+        'ele_pt': 'ele_pt',
+        'ele_eta': 'ele_eta',
         'pair_mass': 'pair_mass'
     }
     
@@ -268,6 +270,7 @@ def create_histograms_for_bins(
     flag_expression,
     flag_name,
     output_dir,
+    var_name,
     output_file_path=None,
     pu_corrector=None,
     additional_cuts=None,
@@ -313,6 +316,7 @@ def create_histograms_for_bins(
     root_file = ROOT.TFile(output_file, "RECREATE")
     
     # Get kinematic variables
+    print("eurekaaaaaa", kinematic_bins)
     pt_bins = kinematic_bins['pt']
     eta_bins = kinematic_bins['eta']
     
@@ -330,10 +334,10 @@ def create_histograms_for_bins(
             
             # Define kinematic bin selection (eta/pt only)
             bin_mask = (
-                (df['ph_pt'] >= pt_min) & 
-                (df['ph_pt'] < pt_max) & 
-                (df['ph_eta'] >= eta_min) & 
-                (df['ph_eta'] < eta_max)
+                (df[var_name['pt']] >= pt_min) & 
+                (df[var_name['pt']] < pt_max) & 
+                (df[var_name['eta']] >= eta_min) & 
+                (df[var_name['eta']] < eta_max)
             )
             
             n_events_bin = np.sum(bin_mask)
@@ -374,7 +378,7 @@ def create_histograms_for_bins(
             
             # Create bin names following exact TnP convention: bin{XX}_{descriptive_name}
             # Format: bin{zero-padded}_el_eta_{eta_range}_el_pt_{pt_range} (eta before pt!)
-            descriptive_name = f"ph_eta"
+            descriptive_name = f"{var_name['eta']}"
             if eta_min < 0:
                 descriptive_name += f"_m{abs(eta_min):.2f}To".replace('.', 'p')
             else:
@@ -383,7 +387,7 @@ def create_histograms_for_bins(
                 descriptive_name += f"m{abs(eta_max):.2f}".replace('.', 'p')
             else:
                 descriptive_name += f"{eta_max:.2f}".replace('.', 'p')
-            descriptive_name += f"_ph_pt_{pt_min:.0f}p00To{pt_max:.0f}p00"
+            descriptive_name += f"_{var_name['pt']}_{pt_min:.0f}p00To{pt_max:.0f}p00"
             
             # Standard TnP format: bin{XX}_{descriptive}_Pass/Fail
             bin_name = f"bin{bin_counter:02d}_{descriptive_name}"
@@ -441,6 +445,9 @@ def load_config_file(config_path):
     # Extract kinematic binning from biningDef (TnP framework standard)
     bining_def = getattr(config_module, 'biningDef', None)
     
+    _var_name = {}
+
+
     if bining_def:
         # Convert biningDef format to our format
         kinematic_bins = {}
@@ -448,8 +455,10 @@ def load_config_file(config_path):
             var_name = bin_def['var']
             if var_name in ['el_pt','ph_pt', 'pt']:
                 kinematic_bins['pt'] = bin_def['bins']
+                _var_name['pt'] = var_name
             elif var_name in ['el_eta','ph_eta', 'el_sc_eta', 'eta']:
                 kinematic_bins['eta'] = bin_def['bins']
+                _var_name['eta'] = var_name
         
         print(f"Using binning from config: pt={len(kinematic_bins.get('pt', []))-1} bins, eta={len(kinematic_bins.get('eta', []))-1} bins")
     else:
@@ -468,7 +477,7 @@ def load_config_file(config_path):
     cut_base = getattr(config_module, 'cutBase', None)
     additional_cuts = getattr(config_module, 'additionalCuts', None)
     
-    return flags, kinematic_bins, parquet_pattern, parquet_config, cut_base, additional_cuts
+    return flags, kinematic_bins, parquet_pattern, parquet_config, cut_base, additional_cuts, _var_name
 
 def main():
     parser = argparse.ArgumentParser(description='Create pass/fail histograms from Parquet files')
@@ -493,7 +502,7 @@ def main():
     args = parser.parse_args()
     
     # Load configuration
-    flags, kinematic_bins, parquet_pattern, parquet_config, cut_base, additional_cuts = load_config_file(args.config)
+    flags, kinematic_bins, parquet_pattern, parquet_config, cut_base, additional_cuts, var_name = load_config_file(args.config)
     
     # Check if flag exists
     if args.flag not in flags:
@@ -601,6 +610,7 @@ def main():
             flag_expression,
             args.flag,
             output_dir,
+            var_name,
             chunk_output_file,
             pu_corrector=pu_corrector,
             additional_cuts=additional_cuts,

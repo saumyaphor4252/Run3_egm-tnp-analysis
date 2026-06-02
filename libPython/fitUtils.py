@@ -82,7 +82,7 @@ def createWorkspaceForAltSig( sample, tnpBin, tnpWorkspaceParam ):
 #############################################################
 ########## nominal fitter
 #############################################################
-def histFitterNominal( sample, tnpBin, tnpWorkspaceParam ):
+def histFitterNominal(sample, tnpBin, tnpWorkspaceParam, *, resetSigmaFfromSigmaP=True):
         
     tnpWorkspaceFunc = [
         "Gaussian::sigResPass(x,meanP,sigmaP)",
@@ -104,6 +104,12 @@ def histFitterNominal( sample, tnpBin, tnpWorkspaceParam ):
 
     ## setup
     fitter.useMinos()
+    # Respect user-provided fit parameter bounds (generic switch if available).
+    # Fallback to sigmaF-specific control for older compiled macros.
+    if hasattr(fitter, "respectFitParamBounds"):
+        fitter.respectFitParamBounds(not resetSigmaFfromSigmaP)
+    elif hasattr(fitter, "resetSigmaFfromSigmaP"):
+        fitter.resetSigmaFfromSigmaP(resetSigmaFfromSigmaP)
     rootpath = sample.nominalFit.replace('.root', '-%s.root' % tnpBin['name'])
     rootfile = rt.TFile(rootpath,'update')
     fitter.setOutputFile( rootfile )
@@ -137,7 +143,7 @@ def histFitterNominal( sample, tnpBin, tnpWorkspaceParam ):
 #############################################################
 ########## alternate signal fitter
 #############################################################
-def histFitterAltSig( sample, tnpBin, tnpWorkspaceParam, isaddGaus=0 ):
+def histFitterAltSig(sample, tnpBin, tnpWorkspaceParam, isaddGaus=0, *, resetSigmaFfromSigmaP=True):
 
     tnpWorkspacePar = createWorkspaceForAltSig( sample,  tnpBin, tnpWorkspaceParam )
 
@@ -170,6 +176,10 @@ def histFitterAltSig( sample, tnpBin, tnpWorkspaceParam, isaddGaus=0 ):
     infile.Close()
 
     ## setup
+    if hasattr(fitter, "respectFitParamBounds"):
+        fitter.respectFitParamBounds(not resetSigmaFfromSigmaP)
+    elif hasattr(fitter, "resetSigmaFfromSigmaP"):
+        fitter.resetSigmaFfromSigmaP(resetSigmaFfromSigmaP)
     rootpath = sample.altSigFit.replace('.root', '-%s.root' % tnpBin['name'])
     rootfile = rt.TFile(rootpath,'update')
     fitter.setOutputFile( rootfile )
@@ -198,7 +208,7 @@ def histFitterAltSig( sample, tnpBin, tnpWorkspaceParam, isaddGaus=0 ):
 #############################################################
 ########## alternate background fitter
 #############################################################
-def histFitterAltBkg( sample, tnpBin, tnpWorkspaceParam ):
+def histFitterAltBkg(sample, tnpBin, tnpWorkspaceParam, *, resetSigmaFfromSigmaP=True):
 
     tnpWorkspaceFunc = [
         "Gaussian::sigResPass(x,meanP,sigmaP)",
@@ -206,6 +216,14 @@ def histFitterAltBkg( sample, tnpBin, tnpWorkspaceParam ):
         "Exponential::bkgPass(x, alphaP)",
         "Exponential::bkgFail(x, alphaF)",
         ]
+    #tnpWorkspaceFunc = [
+    #    "Gaussian::sigResPass(x,meanP,sigmaP)",
+    #    "Gaussian::sigResFail(x,meanF,sigmaF)",
+    #    # "Exponential::bkgPass(x, alphaP)",
+    #    # "Exponential::bkgFail(x, alphaF)",
+    #    "Chebychev::bkgPass(x,{c0P ,c1P ,c2P ,c3P })",
+    #    "Chebychev::bkgFail(x,{c0F ,c1F ,c2F ,c3F })",
+    #    ]
 
     tnpWorkspace = []
     tnpWorkspace.extend(tnpWorkspaceParam)
@@ -219,6 +237,10 @@ def histFitterAltBkg( sample, tnpBin, tnpWorkspaceParam ):
     infile.Close()
 
     ## setup
+    if hasattr(fitter, "respectFitParamBounds"):
+        fitter.respectFitParamBounds(not resetSigmaFfromSigmaP)
+    elif hasattr(fitter, "resetSigmaFfromSigmaP"):
+        fitter.resetSigmaFfromSigmaP(resetSigmaFfromSigmaP)
     rootpath = sample.altBkgFit.replace('.root', '-%s.root' % tnpBin['name'])
     rootfile = rt.TFile(rootpath,'update')
     fitter.setOutputFile( rootfile )
