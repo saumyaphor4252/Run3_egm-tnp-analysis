@@ -66,7 +66,7 @@ tnpTreeDir = 'tnpEleIDs'
 # Use binning compatible with created histograms
 biningDef = [
    { 'var' : 'el_eta' , 'type': 'float', 'bins': [-2.5, -2.0, -1.566, -1.4442, -0.8, 0.0, 0.8, 1.4442, 1.566, 2.0, 2.5] },
-   { 'var' : 'el_pt' , 'type': 'float', 'bins': [10, 20, 35, 50, 100, 500] },
+   { 'var' : 'el_pt' , 'type': 'float', 'bins': [20, 35, 50, 100, 500] },
 ]
 
 # Alternative: explicit bin ranges that match histogram creation
@@ -127,6 +127,13 @@ tnpParAltBkgFit = [
     "alphaF[0.,-5.,5.]",
     ]
 
+tnpParAltSigBkgFit = [
+    "meanP[-0.0,-5.0,5.0]","sigmaP[1,0.7,6.0]","alphaP[2.0,1.2,3.5]",'nP[3,-5,5]',"sigmaP_2[1.5,0.5,6.0]","sosP[1,0.5,5.0]",
+    "meanF[-0.0,-5.0,5.0]","sigmaF[2,0.7,15.0]","alphaF[2.0,1.2,3.5]",'nF[3,-5,5]',"sigmaF_2[2.0,0.5,6.0]","sosF[1,0.5,5.0]",
+    "alphaP_2[0.,-5.,5.]",
+    "alphaF_2[0.,-5.,5.]",
+    ]
+
 #############################################################
 ########## Systematic settings
 #############################################################
@@ -142,7 +149,7 @@ parquet_pattern = '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_E
 
 parquet_config = {
     'data_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_EGamma_Run3_2025_C_EGamma0_synchronous/',
-    'mc_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_EGamma_Run3_2018_simulation_Summer20UL18NanoAODv15_synchronous/',
+    'mc_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/Run3_2025_MC_RunIII2024Summer24NanoAODv15/TnP_auto_ntuples_minpt10/',
     'output_dir': 'results/Run3_2025_C/tnpEleID/',
     'mass_range': [60, 120],       # Invariant mass range for TnP fits
     'n_mass_bins': 60,             # Number of mass bins in histograms

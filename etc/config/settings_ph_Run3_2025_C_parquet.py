@@ -67,7 +67,7 @@ tnpTreeDir = 'tnpEleIDs'
 # Use binning compatible with created histograms
 biningDef = [
    { 'var' : 'ph_eta' , 'type': 'float', 'bins': [-2.5, -2.0, -1.566, -1.4442, -0.8, 0.0, 0.8, 1.4442, 1.566, 2.0, 2.5] },
-   { 'var' : 'ph_pt' , 'type': 'float', 'bins': [10, 20, 35, 50, 100, 200, 500] },
+   { 'var' : 'ph_pt' , 'type': 'float', 'bins': [20, 35, 50, 100, 200, 500] },
 ]
 
 # Alternative: explicit bin ranges that match histogram creation
@@ -83,16 +83,16 @@ cutBase = 'tag_Ele_pt > 33 && abs(tag_Ele_eta) < 2.17 && tag_Ele_cutBased == 3'
 # Additional cuts per bin (can be used for systematic studies)
 # Key = bin index (0-based), value = extra cut string combined with bin cut via &&
 additionalCuts = {
-    0: 'tag_Ele_pt > 45',
-    1: 'tag_Ele_pt > 45',
-    2: 'tag_Ele_pt > 45',
-    3: 'tag_Ele_pt > 45',
-    4: 'tag_Ele_pt > 45',
-    5: 'tag_Ele_pt > 45',
-    6: 'tag_Ele_pt > 45',
-    7: 'tag_Ele_pt > 45',
-    8: 'tag_Ele_pt > 45',
-    9: 'tag_Ele_pt > 45',
+  #  0: 'tag_Ele_pt > 45',
+  #  1: 'tag_Ele_pt > 45',
+  #  2: 'tag_Ele_pt > 45',
+  #  3: 'tag_Ele_pt > 45',
+  #  4: 'tag_Ele_pt > 45',
+  #  5: 'tag_Ele_pt > 45',
+  #  6: 'tag_Ele_pt > 45',
+  #  7: 'tag_Ele_pt > 45',
+  #  8: 'tag_Ele_pt > 45',
+  #  9: 'tag_Ele_pt > 45',
 }
 
 #############################################################
@@ -120,12 +120,22 @@ tnpParAltSigFit_addGaus = [
     "acmsF[60.,50.,85.]","betaF[0.04,0.01,0.06]","gammaF[0.1, 0.005, 1]","peakF[90.0]",
     ]
          
+#tnpParAltBkgFit = [
+#    "meanP[-0.0,-5.0,5.0]","sigmaP[0.9,0.5,5.0]",
+#    "meanF[-0.0,-5.0,5.0]","sigmaF[0.9,0.5,5.0]",
+#    "alphaP[0.,-5.,5.]",
+#    "alphaF[0.,-5.,5.]",
+#    ]
 tnpParAltBkgFit = [
-    "meanP[-0.0,-5.0,5.0]","sigmaP[0.9,0.5,5.0]",
-    "meanF[-0.0,-5.0,5.0]","sigmaF[0.9,0.5,5.0]",
-    "alphaP[0.,-5.,5.]",
+     "meanP[-0.0,-5.0,5.0]","sigmaP[0.9,0.5,5.0]",
+     "meanF[-0.0,-5.0,5.0]","sigmaF[0.7,0.5,3.0]",
+   "alphaP[0.,-5.,5.]",
     "alphaF[0.,-5.,5.]",
-    ]
+ #    "c0P[0,-1,1]","c1P[0, -0.5,0.5]","c2P[0, -0.5,0.5]","c3P[0, -0.5,0.5]",
+ #   "c0F[0, -1,1]","c1F[0, -0.5,0.5]","c2F[0, -0.8,0.8]","c3F[0, -0.5,0.5]",
+ ]
+
+
 
 #############################################################
 ########## Systematic settings
@@ -143,7 +153,7 @@ parquet_pattern = '/eos/cms/store/group/phys_egamma/Run3_commissioning/config2_E
 parquet_config = {
     'data_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2025_*_EGamma*_synchronous/',
     'mc_input_files': '/eos/cms/store/group/phys_egamma/Run3_commissioning/config_ph_EGamma_Run3_2024_simulation_DY_NLO_synchronous',
-    'output_dir': '/eos/user/m/mcampana/www/EGamma/Run3_SF/v2',
+    'output_dir': '/eos/user/m/mcampana/www/EGamma/Run3_SF/v3',
     'mass_range': [60, 120],       # Invariant mass range for TnP fits
     'n_mass_bins': 60,             # Number of mass bins in histograms
     # Note: flag_column will be determined dynamically based on working point

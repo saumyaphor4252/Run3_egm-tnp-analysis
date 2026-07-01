@@ -554,7 +554,7 @@ def main():
     # Load and combine all Parquet files
     print("Loading Parquet files...")
     dfs = []
-    chunk_size = 50
+    chunk_size = 10
     chunk_root_files = []
     
     # Determine the correct output filename based on sample type

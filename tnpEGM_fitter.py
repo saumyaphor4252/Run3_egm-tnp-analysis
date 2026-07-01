@@ -70,6 +70,7 @@ parser.add_argument('--sample'     , default='all'        , help = 'create histo
 parser.add_argument('--altSig'     , action='store_true'  , help = 'alternate signal model fit')
 parser.add_argument('--addGaus'    , action='store_true'  , help = 'add gaussian to alternate signal model failing probe')
 parser.add_argument('--altBkg'     , action='store_true'  , help = 'alternate background model fit')
+parser.add_argument('--altSigBkg'     , action='store_true'  , help = 'alternate background model fit')
 parser.add_argument('--doPol'     , action='store_true'  , help = 'alternate background model fit- polynomial')
 parser.add_argument('--doFit'      , action='store_true'  , help = 'fit sample (sample should be defined in settings.py)')
 parser.add_argument('--mcSig'      , action='store_true'  , help = 'fit MC nom [to init fit parama]')
@@ -410,6 +411,7 @@ if args.parquet:
     sampleToFit.histFile = '%s/data_Run3_2025_C_%s.root' % (outputDirectory, args.flag)
     sampleToFit.nominalFit = '%s/data_%s.nominalFit.root' % (outputDirectory, args.flag)
     sampleToFit.altSigFit = '%s/data_%s.altSigFit.root' % (outputDirectory, args.flag)
+    sampleToFit.altSigBkgFit = '%s/data_%s.altSigBkgFit.root' % (outputDirectory, args.flag)
     sampleToFit.altBkgFit = '%s/data_%s.altBkgFit.root' % (outputDirectory, args.flag)
     
     # Create MC sample
@@ -417,6 +419,7 @@ if args.parquet:
     sampleMC.histFile = '%s/mc_Run3_2025_C_%s.root' % (outputDirectory, args.flag)
     sampleMC.nominalFit = '%s/mc_%s.nominalFit.root' % (outputDirectory, args.flag)
     sampleMC.altSigFit = '%s/mc_%s.altSigFit.root' % (outputDirectory, args.flag)
+    sampleMC.altSigBkgFit = '%s/mc_%s.altSigBkgFit.root' % (outputDirectory, args.flag)
     sampleMC.altBkgFit = '%s/mc_%s.altBkgFit.root' % (outputDirectory, args.flag)
     
     # Set references
@@ -451,6 +454,13 @@ if  args.doFit:
                 tnpConf.tnpParAltBkgFit, args.fitParam, _print=True, allow_new=False
             )
             fitKind = "altBkg"
+        elif args.altSigBkg:
+            if not hasattr(tnpConf, 'tnpParAltSigBkgFit'):
+                raise AttributeError("tnpParAltSigBkgFit not defined in settings file -- add it with CBExGauss signal params + alphaP_2/alphaF_2 for the exponential background")
+            tnpParamsForFit = apply_fit_param_overrides(
+                tnpConf.tnpParAltSigBkgFit, args.fitParam, _print=True, allow_new=False
+            )
+            fitKind = "altSigBkg"
         else:
             tnpParamsForFit = apply_fit_param_overrides(
                 tnpConf.tnpParNomFit, args.fitParam, _print=True, allow_new=False
@@ -498,6 +508,13 @@ if  args.doFit:
                     tnpParamsForFit,
                     resetSigmaFfromSigmaP=reset_sigmaf_from_sigmap,
                 )
+            elif args.altSigBkg:
+                tnpRoot.histFitterAltSigBkg(
+                    sampleToFit,
+                    tnpBins['bins'][ib],
+                    tnpParamsForFit,
+                    resetSigmaFfromSigmaP=reset_sigmaf_from_sigmap,
+                )
             else:
                 tnpRoot.histFitterNominal(
                     sampleToFit,
@@ -533,6 +550,10 @@ if  args.doPlot:
     if args.altBkg : 
         fileName = sampleToFit.altBkgFit
         fitType  = 'altBkgFit'
+    if args.altSigBkg:
+        fileName = sampleToFit.altSigBkgFit
+        fitType  = 'altSigBkgFit'
+
         
     os.system('hadd -f %s %s' % (fileName, fileName.replace('.root', '-*.root')))
 
@@ -566,15 +587,17 @@ if args.sumUp:
         
         # Check if alternative fit files exist before adding to info dict
         altSigFile = '%s/data_%s.altSigFit.root' % (outputDirectory, args.flag)
+        altSigBkgFile = '%s/data_%s.altSigBkgFit.root' % (outputDirectory, args.flag)
         altBkgFile = '%s/data_%s.altBkgFit.root' % (outputDirectory, args.flag)
+
         
         # For parquet mode, use fit files if they exist, otherwise fallback to histograms
         info = {
             'data'           : '%s/data_Run3_2025_C_%s.root' % (outputDirectory, args.flag),
             'dataNominal'    : '%s/data_%s.nominalFit.root' % (outputDirectory, args.flag),
             'dataAltSig'     : altSigFile if os.path.exists(altSigFile) else None,
+            'dataAltSigBkg'     : altSigBkgFile if os.path.exists(altSigBkgFile) else None,
             'dataAltBkg'     : altBkgFile if os.path.exists(altBkgFile) else None,
-            'dataAltSigBkg'  : None,  # Not implemented for parquet mode yet
             'mcNominal'      : '%s/mc_Run3_2025_C_%s.root' % (outputDirectory, args.flag),
             'mcAlt'          : None,
             'tagSel'         : None
@@ -587,7 +610,7 @@ if args.sumUp:
             'dataNominal' : sampleToFit.nominalFit,
             'dataAltSig'  : sampleToFit.altSigFit ,
             'dataAltBkg'  : sampleToFit.altBkgFit ,
-            'dataAltSigBkg': None,  # Add missing key
+            'dataAltSigBkg': sampleToFit.altSigBkgFit,  # Add missing key
             'mcNominal'   : sampleToFit.mcRef.histFile,
             'mcAlt'       : None,
             'tagSel'      : None
