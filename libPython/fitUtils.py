@@ -96,9 +96,12 @@ def histFitterNominal(sample, tnpBin, tnpWorkspaceParam, *, resetSigmaFfromSigma
     tnpWorkspace.extend(tnpWorkspaceFunc)
     
     ## init fitter
+    print(sample.histFile)
+    print(tnpBin['name'])
     infile = rt.TFile( sample.histFile, "read")
     hP = infile.Get('%s_Pass' % tnpBin['name'] )
     hF = infile.Get('%s_Fail' % tnpBin['name'] )
+    print(hF,hP)
     fitter = tnpFitter( hP, hF, tnpBin['name'] )
     infile.Close()
 
@@ -273,7 +276,7 @@ def histFitterAltBkg(sample, tnpBin, tnpWorkspaceParam, *, resetSigmaFfromSigmaP
 #############################################################
 ########## alternate signal+background fitter
 #############################################################
-def histFitterAltSigBkg( sample, tnpBin, tnpWorkspaceParam):
+def histFitterAltSigBkg( sample, tnpBin, tnpWorkspaceParam, *, resetSigmaFfromSigmaP=True):
 
     tnpWorkspaceFunc = [
         "tailLeft[1]",
