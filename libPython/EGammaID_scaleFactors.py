@@ -179,7 +179,7 @@ def EffiGraph1D(effDataList, effMCList, sfList ,nameout, xAxis = 'pT', yAxis = '
         grBinsSF.GetHistogram().GetYaxis().SetTitleOffset(1)
 
         grBinsEffData.GetHistogram().GetYaxis().SetTitleOffset(1)
-        grBinsEffData.GetHistogram().GetYaxis().SetTitle("Data efficiency" )
+        grBinsEffData.GetHistogram().GetYaxis().SetTitle("Efficiency")
         grBinsEffData.GetHistogram().GetYaxis().SetRangeUser( effiMin, effiMax )
 
             
@@ -288,7 +288,7 @@ def diagnosticErrorPlot( effgr, ierror, nameout ):
 
 def doEGM_SFs(filein, lumi, axis = ['pT','eta'] ):
     print(" Opening file: %s (plot lumi: %3.1f)" % ( filein, lumi ))
-    CMS_lumi.lumi_13TeV = "%+3.1f fb^{-1}" % lumi 
+    CMS_lumi.lumi_13TeV = "2025"
 
     nameOutBase = filein 
     if not os.path.exists( filein ) :
@@ -432,7 +432,8 @@ if __name__ == "__main__":
         sys.exit(1)
     
 
-    CMS_lumi.lumi_13TeV = "5.5 fb^{-1}"
+    #CMS_lumi.lumi_13TeV = "5.5 fb^{-1}"
+    CMS_lumi.lumi_13TeV = "2025"
     CMS_lumi.writeExtraText = 1
     CMS_lumi.lumi_sqrtS = "13.6 TeV"
     
