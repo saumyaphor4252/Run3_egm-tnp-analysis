@@ -376,7 +376,7 @@ class efficiencyList:
                                                   
         return listOfGraphs
 
-    def pt_1DGraph_list_customEtaBining(self, etaBining, doScaleFactor):
+    def pt_1DGraph_list_customEtaBining(self, etaBining, typeGR = 0):
 #        self.symmetrizeSystVsEta()
         self.combineSyst()
         listOfGraphs = {}
@@ -407,9 +407,12 @@ class efficiencyList:
                         anError = effAverage.systCombined
                         #aValue  = (effPlus.mean + effMinus.mean)/2   #we use abs eta (average between etaplus and etaminus) for pt plot
                         #anError = (effPlus.systCombined + effMinus.systCombined)/2
-                        if doScaleFactor :
+                        if typeGR == 1:
                             aValue  = aValue   / effAverage.effMC
-                            anError = anError / effAverage.effMC  
+                            anError = anError / effAverage.effMC
+                        if typeGR == -1:
+                            aValue  = effAverage.effMC
+                            anError = 0
                         listOfGraphs[abin].append( {'min': ptBin[0], 'max': ptBin[1],
                                                     'val': aValue  , 'err': anError } ) 
                                                   

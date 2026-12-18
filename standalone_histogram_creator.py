@@ -554,7 +554,7 @@ def main():
     # Load and combine all Parquet files
     print("Loading Parquet files...")
     dfs = []
-    chunk_size = 10
+    chunk_size = 3
     chunk_root_files = []
     
     # Determine the correct output filename based on sample type
@@ -683,7 +683,8 @@ def create_tnp_histograms(
         
         # Read Parquet files (limit for testing)
         dfs = []
-        for pf in parquet_files[:5]:  # Limit to first 5 files for testing
+#        for pf in parquet_files[:5]:  # Limit to first 5 files for testing
+        for pf in parquet_files:
             print(f"  Reading {pf}")
             df = pd.read_parquet(pf)
             dfs.append(df)
